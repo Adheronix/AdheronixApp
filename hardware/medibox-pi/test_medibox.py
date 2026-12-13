@@ -236,7 +236,7 @@ class FollowTests(unittest.TestCase):
     def test_lost_stale_out_of_range_obstacle_and_sensor_failure_stop(self):
         good = {'x': 0, 'size': 0.1, 'time': 10}
         for obs, distance, stamp in [(None, 100, 10), ({**good, 'time': 9}, 100, 10),
-                ({**good, 'size': 0.02}, 100, 10), ({**good, 'size': 0.7}, 100, 10),
+                ({**good, 'size': 0.01}, 100, 10), ({**good, 'size': 0.7}, 100, 10),
                 (good, 25, 10), (good, None, 10), (good, 100, 9), (good, float('nan'), 10)]:
             self.assertEqual(steering(obs, 0.14, 10, distance, stamp)[0], 'stop')
 

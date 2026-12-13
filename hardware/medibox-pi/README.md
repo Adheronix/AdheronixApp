@@ -81,7 +81,8 @@ This camera mode requires line of sight; it is not radio/radar tracking.
 
 Dependencies: `python3-serial`, `python3-gpiozero`, `python3-lgpio`, `python3-smbus`,
 `python3-picamera2`, and `python3-opencv` with `cv2.aruco`. Camera Module 3 uses
-continuous autofocus. The service is the existing user unit `medibox`, not root.
+continuous autofocus and a 1280 × 720, 15 fps tracking stream. The phone tag
+scales to the available screen width, with a white margin. The service is the existing user unit `medibox`, not root.
 
 Build the production I2C sketch with `python3 build_firmware.py --deps <libraries>`.
 The builder uses the installed Arduino AVR toolchain and the official Adafruit
@@ -127,9 +128,12 @@ Deployed 13 December: Uno flash verified (12,684 bytes), Pi service active, moto
 ready/stopped/unarmed, camera ready, phone cell grid decoded back to marker 23,
 and unmapped-wheel driving rejected. The owner subsequently completed the lifted-wheel
 map: logical FL/RL/FR/RR uses ports `[4, 3, 2, 1]`, with all four signs `-1`.
-The service loaded the verified map and STOP rejected a stale drive nonce. Real
-iPhone pairing, assembled arrow directions and floor following remain operator
-acceptance checks. The front sensor still reports no valid echo.
+The service loaded the verified map and STOP rejected a stale drive nonce. The owner
+confirmed real iPhone pairing, all four wheels forward using the app, and stopping
+on arrow release. Turning, tag visibility, valid obstacle distance and floor
+following remain operator acceptance checks. The front sensor still reports no
+valid echo. A camera update restarted the service and requires reconnecting with
+the same private code; motion is never restored automatically.
 
 References: [Adafruit split power](https://learn.adafruit.com/adafruit-motor-shield-v2-for-arduino/powering-motors),
 [OpenCV ArUco](https://docs.opencv.org/4.x/d5/dae/tutorial_aruco_detection.html),

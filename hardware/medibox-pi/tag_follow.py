@@ -9,7 +9,7 @@ def steering(observation, desired, now, distance, distance_time):
     if not observation or now - observation['time'] > 0.35:
         return 'stop', 'Tag not visible — stopped'
     x, size = observation['x'], observation['size']
-    if not all(math.isfinite(v) for v in (x, size, desired)) or not 0.035 <= size <= 0.6:
+    if not all(math.isfinite(v) for v in (x, size, desired)) or not 0.02 <= size <= 0.6:
         return 'stop', 'Tag outside tracking range — stopped'
     if distance is None or not math.isfinite(distance) or now - distance_time > 0.6:
         return 'stop', 'Obstacle sensor unavailable — stopped'
@@ -79,7 +79,7 @@ class TagFollower:
                 raise ValueError('Verify wheel positions and forward directions first')
             if not self.observation or now - self.observation['time'] > 0.35:
                 raise ValueError('Show the tag clearly to the camera first')
-            if abs(self.observation['x']) > 0.18 or not 0.06 <= self.observation['size'] <= 0.35:
+            if abs(self.observation['x']) > 0.18 or not 0.035 <= self.observation['size'] <= 0.35:
                 raise ValueError('Centre the tag at a comfortable following distance first')
             _, reason = steering(self.observation, self.observation['size'], now,
                                  self.box.distance_cm, self.box.distance_time)
@@ -132,7 +132,7 @@ class TagFollower:
             dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
             detector = cv2.aruco.ArucoDetector(dictionary) if hasattr(cv2.aruco, 'ArucoDetector') else None
             camera = Picamera2()
-            camera.configure(camera.create_video_configuration(main={'size': (640, 480), 'format': 'RGB888'},
+            camera.configure(camera.create_video_configuration(main={'size': (1280, 720), 'format': 'RGB888'},
                                                                controls={'FrameRate': 15}))
             if 'AfMode' in camera.camera_controls:
                 from libcamera import controls

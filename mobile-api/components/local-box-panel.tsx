@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Modal, Platform, Pressable, ScrollView, View } from "react-native";
+import { AppState, Modal, Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -11,6 +11,8 @@ const icons = { forward: "arrow-up", backward: "arrow-down", left: "arrow-back",
 const message = (error: unknown) => error instanceof Error && error.name !== "AbortError" ? error.message : "We couldn’t reach your box. Keep it on the same Wi-Fi as your phone.";
 
 function NativeBoxPanel({ owner }: { owner: string }) {
+  const { width } = useWindowDimensions();
+  const targetCell = Math.floor(Math.min(48, (width - 96) / 6));
   const focused = useIsFocused();
   const [boxes, setBoxes] = useState<NearbyBox[]>([]);
   const [scanning, setScanning] = useState(false);
@@ -192,10 +194,11 @@ function NativeBoxPanel({ owner }: { owner: string }) {
     <Modal visible={!!target} animationType="slide" onRequestClose={() => { stop(); setTarget(null); }}>
       <SafeAreaView style={{ flex: 1, backgroundColor: C.white }}><ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 16 }}>
         <T variant="h2">{following ? "Following your tag" : "Show this tag to the box"}</T>
-        <View accessibilityLabel="MediBox camera tracking target" style={{ padding: 32, backgroundColor: "white" }}>
-          {target?.map((row, y) => <View key={y} style={{ flexDirection: "row" }}>{row.map((cell, x) => <View key={x} style={{ width: 32, height: 32, backgroundColor: cell ? "black" : "white" }} />)}</View>)}
+        <View accessibilityLabel="MediBox camera tracking target" style={{ padding: 24, backgroundColor: "white" }}>
+          {target?.map((row, y) => <View key={y} style={{ flexDirection: "row" }}>{row.map((cell, x) => <View key={x} style={{ width: targetCell, height: targetCell, backgroundColor: cell ? "black" : "white" }} />)}</View>)}
         </View>
         <Chip tone={state?.follow?.tagVisible ? "green" : "neutral"} label={state?.follow?.tagVisible ? "Camera sees the tag" : "Waiting for the tag"} />
+        <T variant="small" color={C.muted}>Front distance: {state?.distanceCm == null ? "no reading" : `${state.distanceCm} cm`}</T>
         <T color={C.muted}>On a clear, level floor, face this screen toward the camera at the distance you want to keep. Tap Follow, then walk away slowly while keeping the tag visible.</T>
         <T variant="small" color={C.muted}>{state?.follow?.reason} You can also print a screenshot of this tag for a wall target.</T>
         {error ? <Notice error message={error} /> : null}
