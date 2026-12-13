@@ -19,6 +19,10 @@ def main():
     root = Path.home() / 'medibox'
     config_path = root / 'config.json'
     config = json.loads(config_path.read_text())
+    sources = ('medibox.py', 'tag_follow.py', 'distance_filter.py', 'phone.html', 'wheel_map.py', 'test_medibox.py')
+    for name in sources:
+        if not (stage / name).is_file():
+            raise SystemExit('Missing staged file: ' + name)
     firmware = stage / 'motor_controller_i2c.hex'
     if not firmware.is_file() or not firmware.read_text().startswith(':'):
         raise SystemExit('Staged I2C firmware missing')
@@ -41,7 +45,7 @@ def main():
     checksums = {name: hashlib.sha256((backup / name).read_bytes()).hexdigest() for name in ('flash.bin', 'eeprom.bin')}
     (backup / 'sha256.json').write_text(json.dumps(checksums, indent=2))
     subprocess.run([*avr, '-D', '-U', f'flash:w:{firmware}:i'], check=True)
-    for name in ('medibox.py', 'tag_follow.py', 'phone.html', 'wheel_map.py', 'test_medibox.py'):
+    for name in sources:
         shutil.copyfile(stage / name, root / name)
     config['max_speed'] = min(140, int(config.get('max_speed', 140)))
     config['speed'] = min(90, config['max_speed'])

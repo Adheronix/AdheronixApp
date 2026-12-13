@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import urllib.request
 import urllib.error
 from tag_follow import TagFollower
+from distance_filter import DistanceFilter, DISTANCE_STALE_SECONDS
 
 ROOT = Path(__file__).resolve().parent
 
@@ -118,6 +119,9 @@ class Box:
         self.lcd_status = 'Not enabled'
         self.distance_cm = None
         self.distance_time = 0
+        self.distance_raw_cm = None
+        self.distance_raw_time = 0
+        self.distance_filter = DistanceFilter()
         self.follower = TagFollower(self)
         try:
             self.motor = Motor(self.config['serial_port'], self.config.get('speed', 90), self.config.get('max_speed', 140), self.config.get('motor_order'), self.config.get('motor_signs'))
@@ -264,10 +268,11 @@ class Box:
                     def _read(inner):
                         started = time.monotonic()
                         value = super()._read()
-                        # The gpiozero average retains old samples on no-echo. Publish
-                        # each actual measurement instead, including failed readings.
-                        self.distance_cm = round(value * 200, 1) if value is not None and value > 0 else None
-                        self.distance_time = started if self.distance_cm is not None else 0
+                        # Filter actual echoes, never gpiozero's cached average.
+                        raw = value * 200 if value is not None and value > 0 else None
+                        self.distance_raw_cm = round(raw, 1) if raw is not None else None
+                        self.distance_raw_time = started if raw is not None else 0
+                        self.distance_cm, self.distance_time = self.distance_filter.update(raw, started)
                         return value
                 self.distance = FreshDistanceSensor(echo=24, trigger=23, max_distance=2,
                     queue_len=3, pin_factory=factory)
@@ -352,6 +357,8 @@ class Box:
     def state(self):
         with self.lock:
             fresh = time.monotonic() - self.sensor_time < 3
+            distance_fresh = time.monotonic() - self.distance_time <= DISTANCE_STALE_SECONDS
+            raw_fresh = time.monotonic() - self.distance_raw_time <= DISTANCE_STALE_SECONDS
             return {'deviceId': self.config['device_id'], 'raw': self.raw,
                 'weightG': round(self.weight, 2) if self.weight is not None and fresh else None,
                 'sensorError': self.sensor_error if fresh else self.sensor_error or 'Sensor reading is stale',
@@ -367,7 +374,9 @@ class Box:
                 'wheelMapVerified': bool(self.config.get('wheel_map_verified')),
                 'follow': self.follower.state(),
                 'lcd': self.lcd_status,
-                'distanceCm': self.distance_cm, 'events': list(self.events),
+                'distanceCm': round(self.distance_cm, 1) if distance_fresh and self.distance_cm is not None else None,
+                'distanceRawCm': self.distance_raw_cm if raw_fresh else None,
+                'events': list(self.events),
                 'medicine': self.schedule.get('medicine'), 'scheduledTime': self.schedule.get('scheduledTime')}
 
     def action(self, action, data):

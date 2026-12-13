@@ -12,7 +12,7 @@ removed when using USB logic power and a separate motor battery.
 Open the SDK 58 Expo app on the same Wi-Fi as the Pi. In Box, tap **Find nearby
 boxes**, select your MediBox and enter its existing private pairing code. Allow
 Expo Go local network access in iOS Settings when requested. If discovery misses
-the box, enter its current private address (currently `192.168.0.2`) or
+the box, enter its current private address (currently `192.168.0.3`) or
 `adelonix.local`. Discovery probes the phone’s /24 subnet with ten concurrent
 workers and also tries the saved endpoint. A manual address handles other subnet
 layouts. Wi-Fi client isolation prevents direct access and must be disabled on
@@ -61,7 +61,9 @@ the complete black square and white margin visible. A screenshot can be printed
 for a wall target; a stationary wall tag is a test target, not a person to follow.
 
 On a clear level floor, face the tag toward the camera at the desired following
-distance, centred in the image, then tap Follow. The first start captures its apparent
+distance with the complete code visible, then tap Follow. Exact centring is not
+required: the box first turns in place toward an off-centre code, then advances
+once aligned and farther than the saved gap. The first start captures its apparent
 image size; later starts keep that saved reference until a new pairing or restart.
 Use **Reset stopping distance** to select a new gap. Walk away slowly with the screen facing the robot. The robot turns
 toward the visible tag and moves forward while the tag appears smaller than the
@@ -72,12 +74,12 @@ new stopping-distance reference. It never reverses automatically or searches bli
 For a stationary wall print, place the stopped robot at the desired gap and tap
 **Set stopping distance**. Move the stopped robot farther back, keep the code in
 view, then tap Follow. It approaches the wall until the saved apparent size is
-reached. Saving this reference stops/disarms motion and requires a centred, fresh
+reached. Saving this reference stops/disarms motion and requires a visible, fresh
 tag and valid front clearance; it cannot bypass the heartbeat or obstacle gates.
 
 The controller stops and disarms if the tag is lost, camera observations are stale,
 the target is too small/large, a front obstacle is below 35 cm, ultrasound is missing
-or older than 600 ms, or app heartbeats stop for 600 ms. A new start is required
+or older than 350 ms, or app heartbeats stop for 600 ms. A new start is required
 after these conditions. The first authenticated heartbeat must confirm a start
 before any follow motion can occur. This prevents a delayed start request alone
 from moving the robot. The front sensor does not cover the sides, rear, stairs,
@@ -100,7 +102,8 @@ The builder uses the installed Arduino AVR toolchain and the official Adafruit
 Motor Shield V2 1.1.4 and BusIO 1.17.4 libraries. See the bench README for dependency
 locations. Generated `build/` output and downloaded `.deps/` remain ignored.
 
-Stage `medibox.py`, `tag_follow.py`, `phone.html`, `wheel_map.py`, `test_medibox.py`,
+Stage `medibox.py`, `tag_follow.py`, `distance_filter.py`, `phone.html`,
+`wheel_map.py`, `test_medibox.py`,
 `install_update.py` and the built `motor_controller_i2c.hex` in a separate directory
 on the Pi. With motor power off, run `python3 install_update.py --motor-power-off`.
 It stops the service, backs up existing files and reads the complete Uno flash and
@@ -118,7 +121,14 @@ GPIO24, LCD SDA GPIO2/SCL GPIO3, address `0x27`. A direct 5 V Echo signal must n
 reach Pi GPIO. No Pi peripheral is reassigned to the covered Uno headers.
 
 Distance validity is tracked from each actual sensor reading, including no-echo;
-it does not refresh the timestamp from gpiozero’s cached moving average. The
+it does not refresh the timestamp from gpiozero’s cached moving average. A median
+of up to five real echoes within 400 ms suppresses isolated farther jumps.
+Three samples warm up a clear-range estimate. Any valid reading below35cm
+bypasses that warmup and affects the output immediately, so filtering cannot
+hide a close obstacle. Failed echoes do not refresh timestamps; the last valid
+measurement expires after350ms. `distanceCm` is the filtered display value and
+`distanceRawCm` exposes the latest raw reading for paired diagnostics. Safety
+comparisons retain full precision before display rounding. The
 initial no-echo condition was traced alongside a 3.3 V sensor supply and a
 physical-pin/GPIO numbering mismatch. The owner reports two 10 kΩ divider
 resistors and the corrected signal wiring; VCC/GND now measures approximately
@@ -133,11 +143,21 @@ battery voltage under load and floor behavior need their own physical acceptance
 ## Validation
 
 Run `python3 -m unittest -v test_medibox.py` (temporary local HTTP port required).
-The 29 tests cover local pairing/revocation, request origins, nonce replay, motor
+The 39 tests cover local pairing/revocation, request origins, nonce replay, motor
 identity, speed ceiling, watchdog expiry, scale calibration, visual steering,
-missing/stale sensors, tag loss, unconfirmed follow starts and unmapped wheels.
-All 29 tests also passed on the physical Pi after the wall-reference update.
+missing/stale sensors, tag loss, unconfirmed follow starts, unmapped wheels,
+range smoothing/warmup/expiry, immediate near-obstacle handling, and off-centre
+start alignment before forward motion.
+All 39 tests also passed on the physical Pi after the wall-reference update.
 The SDK 58 mobile bundle, TypeScript, ESLint and native protocol tests also pass.
+
+After the stability update, a ten-second probe received120 valid samples and
+no missing values: raw93.2–94.6cm, filtered93.3–94.2cm (filtered standard
+deviation0.27cm). The target position differed from an earlier noisy recording;
+these live runs are not a controlled before/after accuracy comparison. Replaying
+the SAME earlier samples reduced standard deviation from12.36 to9.28cm while
+preserving their extrema, including conservative close readings. Actual target
+distance and physical stop behavior remain operator checks.
 
 Deployed 13 December: Uno flash verified (12,684 bytes), Pi service active, motor
 ready/stopped/unarmed, camera ready, phone cell grid decoded back to marker 23,

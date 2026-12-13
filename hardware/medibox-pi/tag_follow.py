@@ -2,23 +2,35 @@
 import math
 import threading
 import time
+from distance_filter import DISTANCE_STALE_SECONDS, FOLLOW_STOP_CM
+
+
+def tracking_error(observation, now, distance, distance_time):
+    if not observation or now - observation['time'] > 0.35:
+        return 'Tag not visible — stopped'
+    x, size = observation['x'], observation['size']
+    if not all(math.isfinite(v) for v in (x, size)) or abs(x) > 1 or not 0.02 <= size <= 0.6:
+        return 'Tag outside tracking range — stopped'
+    if distance is None or not math.isfinite(distance) or now - distance_time > DISTANCE_STALE_SECONDS:
+        return 'Obstacle sensor unavailable — stopped'
+    if distance < FOLLOW_STOP_CM:
+        return 'Obstacle nearby — stopped'
+    return None
 
 
 def steering(observation, desired, now, distance, distance_time):
     """Fail closed; apparent marker size is relative, not a metre estimate."""
-    if not observation or now - observation['time'] > 0.35:
-        return 'stop', 'Tag not visible — stopped'
-    x, size = observation['x'], observation['size']
-    if not all(math.isfinite(v) for v in (x, size, desired)) or not 0.02 <= size <= 0.6:
+    error = tracking_error(observation, now, distance, distance_time)
+    if error:
+        return 'stop', error
+    if not math.isfinite(desired):
         return 'stop', 'Tag outside tracking range — stopped'
-    if distance is None or not math.isfinite(distance) or now - distance_time > 0.6:
-        return 'stop', 'Obstacle sensor unavailable — stopped'
-    if distance < 35:
-        return 'stop', 'Obstacle nearby — stopped'
-    if size >= desired * 0.95:
-        return 'stop', 'At the selected distance'
+    x, size = observation['x'], observation['size']
+    # Align in place even when starting at the selected stopping distance.
     if abs(x) > 0.18:
         return ('right' if x > 0 else 'left'), 'Turning toward tag'
+    if size >= desired * 0.95:
+        return 'stop', 'At the selected distance'
     return 'forward', 'Following visible tag'
 
 
@@ -54,11 +66,13 @@ class TagFollower:
             verified = bool(self.box.config.get('wheel_map_verified'))
             reason = self.error if not self.camera_ready else self.reason
             distance = self.box.distance_cm
-            clear = distance is not None and math.isfinite(distance) and distance >= 35 and time.monotonic() - self.box.distance_time <= 0.6
+            distance_fresh = distance is not None and math.isfinite(distance) and time.monotonic() - self.box.distance_time <= DISTANCE_STALE_SECONDS
+            clear = distance_fresh and distance >= FOLLOW_STOP_CM
             if not verified:
                 reason = 'Verify wheel positions and forward directions before following'
             elif self.camera_ready and not clear:
-                reason = 'Front sensor has no clear, fresh reading — following unavailable'
+                reason = ('Obstacle closer than 35 cm — following stopped' if distance_fresh
+                          else 'Front sensor has no fresh reading — following unavailable')
             return {'available': self.camera_ready and verified and clear, 'active': self.active,
                     'cameraReady': self.camera_ready, 'tagVisible': seen, 'tagId': self.marker_id,
                     'referenceSupported': True, 'referenceSet': self.desired is not None,
@@ -84,12 +98,11 @@ class TagFollower:
                 raise ValueError('Verify wheel positions and forward directions first')
             if not self.observation or now - self.observation['time'] > 0.35:
                 raise ValueError('Show the tag clearly to the camera first')
-            if abs(self.observation['x']) > 0.18 or not 0.035 <= self.observation['size'] <= 0.35:
-                raise ValueError('Centre the tag at a comfortable following distance first')
-            _, reason = steering(self.observation, self.observation['size'], now,
-                                 self.box.distance_cm, self.box.distance_time)
-            if reason != 'At the selected distance':
-                raise ValueError(reason)
+            if not 0.035 <= self.observation['size'] <= 0.35:
+                raise ValueError('Keep the whole tag visible at a comfortable following distance')
+            error = tracking_error(self.observation, now, self.box.distance_cm, self.box.distance_time)
+            if error:
+                raise ValueError(error)
             # Save image size separately from starting: a fixed wall target must be
             # approachable from farther back without redefining its stopping distance.
             self.desired = self.observation['size']
@@ -103,17 +116,14 @@ class TagFollower:
                 raise ValueError('Camera and verified wheels must be ready')
             if not self.observation or now - self.observation['time'] > 0.35:
                 raise ValueError('Show the tag clearly to the camera first')
-            if abs(self.observation['x']) > 0.18 or not 0.02 <= self.observation['size'] <= 0.6:
-                raise ValueError('Centre the visible tag before starting')
             # Validate sensor freshness even if a previously saved reference is used.
-            _, reason = steering(self.observation, self.observation['size'], now,
-                                 self.box.distance_cm, self.box.distance_time)
-            if reason != 'At the selected distance':
-                raise ValueError(reason)
+            error = tracking_error(self.observation, now, self.box.distance_cm, self.box.distance_time)
+            if error:
+                raise ValueError(error)
             self.active = True
             self.confirmed = False
             self.deadline = now + 0.6
-            self.reason = 'At the selected distance'
+            self.reason = 'Starting tag following'
 
     def heartbeat(self):
         with self.lock:

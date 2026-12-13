@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from http.server import ThreadingHTTPServer
 from medibox import Box, Handler, Motor
 from tag_follow import TagFollower, steering
+from distance_filter import DistanceFilter
 from wheel_map import choose, FACING_POSITIONS
 
 
@@ -45,6 +46,8 @@ def box():
     b.motion_token = None
     b.distance_cm = None
     b.distance_time = 0
+    b.distance_raw_cm = None
+    b.distance_raw_time = 0
     b.raw = 1000
     b.samples = collections.deque([1000] * 9)
     b.sensor_error = None
@@ -234,6 +237,66 @@ class WheelPromptTests(unittest.TestCase):
         repeat.assert_called_once()
 
 
+class DistanceFilterTests(unittest.TestCase):
+    def stable_filter(self):
+        f = DistanceFilter()
+        for i in range(5): f.update(50, i * 0.06)
+        return f
+
+    def test_far_spikes_are_smoothed_after_warmup(self):
+        f = DistanceFilter()
+        self.assertEqual(f.update(50, 0), (None, 0))
+        self.assertEqual(f.update(49, 0.06), (None, 0))
+        self.assertEqual(f.update(51, 0.12)[0], 50)
+        self.assertEqual(f.update(200, 0.18)[0], 50.5)
+        self.assertEqual(f.update(50, 0.24)[0], 50)
+
+    def test_single_close_obstacle_is_immediate_and_not_averaged_away(self):
+        f = self.stable_filter()
+        self.assertEqual(f.update(15, 0.30)[0], 15)
+        self.assertEqual(f.update(80, 0.36)[0], 15)
+        self.assertEqual(steering({'x': 0, 'size': 0.1, 'time': 0.30}, 0.14, 0.30, 15, 0.30)[0], 'stop')
+
+    def test_near_reading_bypasses_warmup_without_rounding_through_stop_limit(self):
+        f = DistanceFilter()
+        value, stamp = f.update(34.99, 1)
+        self.assertEqual(value, 34.99)
+        self.assertEqual(steering({'x': 0, 'size': 0.1, 'time': 1}, 0.14, 1, value, stamp)[0], 'stop')
+
+    def test_dropouts_do_not_refresh_valid_time_and_expire(self):
+        f = self.stable_filter()
+        self.assertEqual(f.update(None, 0.4), (50, 0.24))
+        self.assertEqual(f.update(None, 0.6), (None, 0))
+
+    def test_invalid_values_never_refresh_sensor_freshness(self):
+        f = self.stable_filter()
+        for value in (float('nan'), float('inf'), -1, 0, 201):
+            self.assertEqual(f.update(value, 0.4), (50, 0.24))
+        self.assertEqual(f.update(None, 1), (None, 0))
+
+    def test_old_samples_do_not_bias_reacquisition(self):
+        f = self.stable_filter()
+        self.assertEqual(f.update(100, 2), (None, 0))
+        self.assertEqual(f.update(101, 2.06), (None, 0))
+        self.assertEqual(f.update(99, 2.12)[0], 100)
+
+    def test_sustained_farther_target_is_eventually_adopted(self):
+        f = self.stable_filter()
+        for i in range(5): value, _ = f.update(80, 0.3 + i * 0.06)
+        self.assertEqual(value, 80)
+
+    def test_stale_range_is_hidden_in_state_and_cannot_enable_follow(self):
+        b = box()
+        b.follower.camera_ready = True
+        b.distance_cm = 50
+        b.distance_raw_cm = 50
+        b.distance_time = b.distance_raw_time = time.monotonic() - 0.36
+        state = b.state()
+        self.assertIsNone(state['distanceCm'])
+        self.assertIsNone(state['distanceRawCm'])
+        self.assertFalse(state['follow']['available'])
+
+
 class FollowTests(unittest.TestCase):
     def test_camera_applies_mount_rotation_before_tracking(self):
         for rotation in (0, 180, 90):
@@ -300,6 +363,27 @@ class FollowTests(unittest.TestCase):
         b.follower.tick()
         self.assertFalse(b.follower.active)
         self.assertFalse(b.motor.armed)
+
+    def test_off_centre_start_aligns_before_advancing(self):
+        b = self.ready_box()
+        b.follower.observation['x'] = 0.65
+        result = b.action('follow-start', {})
+        b.follower.tick()
+        self.assertEqual(b.motor.direction, 'stop')
+        b.action('follow-heartbeat', result)
+        b.follower.tick()
+        self.assertEqual(b.motor.direction, 'right')
+        b.follower.observation['x'] = 0
+        b.follower.tick()
+        self.assertEqual(b.motor.direction, 'stop')
+        b.follower.observation['size'] = 0.1
+        b.follower.tick()
+        self.assertEqual(b.motor.direction, 'forward')
+
+    def test_off_centre_alignment_never_overrides_obstacle_stop(self):
+        observation = {'x': -0.7, 'size': 0.14, 'time': 10}
+        self.assertEqual(steering(observation, 0.14, 10, 20, 10)[0], 'stop')
+        self.assertEqual(steering(observation, 0.14, 10, None, 10)[0], 'stop')
 
     def test_stop_revokes_follow_and_late_heartbeat(self):
         b = self.ready_box()
