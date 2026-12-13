@@ -26,3 +26,9 @@ The preview is running on the laptop at `exp://192.168.0.6:8081`, with the exist
 This branch is based on `3539908` (`codex/pi-phone-control`) and includes that branch's earlier hardware-control commits. A future PR must preserve and explain those dependencies or be rebased/cherry-picked onto an approved base. No merge approval is inferred from the request to run or upgrade the app.
 
 References: [Expo upgrade guide](https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/), [SDK 58 release notes](https://expo.dev/changelog/sdk-58).
+
+## Box screen follow-up
+
+The owner reached the Box screen on the iPhone and reported a missing navigation object. The initial upgrade had missed two direct `@react-navigation/native` imports. SDK 58 no longer shares that external navigation context with Expo Router. The Box screen now uses `useIsFocused` from `expo-router`; the optional animation navigation context comes from `expo-router/react-navigation`. No extra navigation container is added.
+
+Removed the three unused direct React Navigation dependencies and added an ESLint restriction on legacy navigation imports in application code. The motion hook now caches focus snapshots and reads `navigation.isFocused()` only during subscription/events, preserving the ambient fallback for companions outside a screen navigator. Regression checks cover initial subscription, focus/blur, unchanged snapshots and listener cleanup. All six mobile test files, TypeScript and zero-warning lint pass; the refreshed iPhone bundle and API proxy also pass. Physical Box screen reload remains the owner's final acceptance step.

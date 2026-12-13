@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
 import { View } from "react-native";
-import { useFocusEffect } from "expo-router";
-import { useIsFocused } from "@react-navigation/native";
+import { useFocusEffect, useIsFocused } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Button,
