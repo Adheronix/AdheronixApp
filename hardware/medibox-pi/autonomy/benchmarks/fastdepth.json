@@ -1,0 +1,20 @@
+{
+  "model": "fastdepth",
+  "motors": "physically disabled by operator",
+  "offline": true,
+  "machine": "aarch64",
+  "python": "3.13.5",
+  "threads": 2,
+  "accuracy": null,
+  "accuracyNote": "Requires held-out annotated environment frames; latency does not establish accuracy",
+  "frames": 10,
+  "frameDigest": "8c5a3985d2905538a2568d506d4ccd5a24d60fdc5c70a6d6d460024458e21c83",
+  "resolution": [
+    1280,
+    720
+  ],
+  "status": "unavailable",
+  "error": "FileNotFoundError: Provision local model artifact first: /home/adelonix/medibox-bench/assets/fastdepth.pth.tar",
+  "peakRssMiB": 281.671875,
+  "temperatureC": 78.2
+}

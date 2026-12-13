@@ -29,6 +29,7 @@ class Motor:
         self.lock = threading.RLock()
         self.max_speed = min(160, max(80, int(max_speed)))
         self.speed = min(self.max_speed, max(0, int(speed)))
+        self.drive_speed = self.speed
         self.direction = 'stop'
         self.deadline = 0
         self.armed = False
@@ -55,13 +56,17 @@ class Motor:
         if not self.ready:
             self.error = 'Load the I2C drive firmware and check the motor shield connection'
 
-    def command(self, direction, now=None):
+    def command(self, direction, now=None, speed=None):
         now = time.monotonic() if now is None else now
         if direction not in ('stop', 'forward', 'backward', 'left', 'right'):
             raise ValueError('Unknown direction')
         with self.lock:
             if direction != 'stop' and (not self.armed or not self.ready):
                 raise ValueError('Enable driving first; Arduino must be connected')
+            power = self.speed if speed is None else int(speed)
+            if not 0 <= power <= self.max_speed:
+                raise ValueError('Motor power exceeds the configured supply limit')
+            self.drive_speed = power
             self.direction = direction
             self.deadline = now + 0.55 if direction != 'stop' else 0
             if direction == 'stop':
@@ -74,7 +79,7 @@ class Motor:
                 self.stop()
             if self.direction != 'stop':
                 left, right = {'forward': (1, 1), 'backward': (-1, -1), 'left': (-1, 1), 'right': (1, -1)}[self.direction]
-                self.serial.write(f'DRIVE {left * self.speed} {right * self.speed}\n'.encode())
+                self.serial.write(f'DRIVE {left * self.drive_speed} {right * self.drive_speed}\n'.encode())
             # Drain acknowledgements; never let a blocked network request delay this loop.
             if self.serial.in_waiting:
                 reply = self.serial.read(self.serial.in_waiting).decode(errors='replace').strip()
@@ -123,6 +128,10 @@ class Box:
         self.distance_raw_time = 0
         self.distance_filter = DistanceFilter()
         self.follower = TagFollower(self)
+        self.frame_publisher = None
+        if self.config.get('autonomy_observation', False):
+            from autonomy.frame_bus import FramePublisher
+            self.frame_publisher = FramePublisher(Path('/dev/shm') / ('medibox-' + str(os.getuid())) / 'camera.packet')
         try:
             self.motor = Motor(self.config['serial_port'], self.config.get('speed', 90), self.config.get('max_speed', 140), self.config.get('motor_order'), self.config.get('motor_signs'))
         except Exception as exc:
@@ -149,6 +158,9 @@ class Box:
             if self.motor:
                 try:
                     with self.lock:
+                        if self.config.get('autonomy_observation', False) and (self.motor.armed or self.motor.direction != 'stop'):
+                            self.follower.stop()
+                            self.motor.stop()
                         self.follower.tick()
                         if self.distance_cm is not None and self.distance_cm < 20 and self.motor.direction == 'forward':
                             self.motor.stop()
@@ -373,6 +385,7 @@ class Box:
                 'direction': self.motor.direction if self.motor else 'stop',
                 'wheelMapVerified': bool(self.config.get('wheel_map_verified')),
                 'follow': self.follower.state(),
+                'navigationMode': 'observation-only' if self.config.get('autonomy_observation', False) else 'manual-and-tag-follow',
                 'lcd': self.lcd_status,
                 'distanceCm': round(self.distance_cm, 1) if distance_fresh and self.distance_cm is not None else None,
                 'distanceRawCm': self.distance_raw_cm if raw_fresh else None,
@@ -380,6 +393,9 @@ class Box:
                 'medicine': self.schedule.get('medicine'), 'scheduledTime': self.schedule.get('scheduledTime')}
 
     def action(self, action, data):
+        if self.config.get('autonomy_observation', False) and action in ('arm', 'move', 'follow-start'):
+            self.action('stop', {})
+            raise ValueError('Navigation observation mode: all driving is disabled')
         if action in ('stop', 'follow-stop'):
             self.follower.stop()
             self.motion_token = None
@@ -428,7 +444,7 @@ class Box:
             self.action('stop', {})
             if not self.motor or not self.motor.ready:
                 raise ValueError('Arduino is not ready')
-            self.follower.begin()
+            self.follower.begin(search=data.get('search', False))
             self.motor.armed = True
             self.motion_token = secrets.token_urlsafe(24)
             return {'motionToken': self.motion_token}
@@ -511,10 +527,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, (ROOT / 'phone.html').read_text(), html=True)
         if self.path == '/api/discovery':
             return self.send(200, self.server.box.discovery())
+        if self.path == '/tag':
+            return self.send(200, self.server.box.follower.target_page(), html=True)
         if not self.authenticated():
             return self.send(401, {'error': 'Enter the pairing code'})
         if self.path == '/api/state':
             return self.send(200, self.server.box.state())
+        if self.path == '/api/navigation':
+            try:
+                path = ROOT / 'autonomy-runtime' / 'status.json'
+                if path.stat().st_size > 32768:
+                    raise ValueError('Invalid navigation status')
+                value = json.loads(path.read_text())
+                if not 0 <= time.monotonic() - value['updatedMonotonic'] <= 2:
+                    raise ValueError('Navigation observer is not running')
+                return self.send(200, value)
+            except (OSError, ValueError, KeyError, TypeError):
+                return self.send(200, {'mode': 'observation-only', 'state': 'STOPPED', 'motorsEnabled': False,
+                                       'accessAuthorized': False, 'reason': 'Navigation observer unavailable'})
         if self.path == '/api/follow-target':
             return self.send(200, self.server.box.follower.target())
         self.send(404, {'error': 'Not found'})

@@ -1,0 +1,137 @@
+{
+  "revision": "Owner-requested 300 x 240 mm single-piece base and matching enclosure",
+  "pole_attachment": "same keyed post on integral local landing at X=-30,Y=118; main floor thinned to 3.2 mm",
+  "owner_confirmed_display": "LCD1602, actual module outline still to be measured",
+  "push_button_type": "PCB tactile switch, default small black actuator, orange cap excluded; actual dimensions unavailable",
+  "inventory_source": "Owner, 2026-11-19, Africa/Kigali",
+  "body_width": 240.0,
+  "body_length": 300.0,
+  "overall_height_target": 150.0,
+  "provisional_layout_height": 149.0,
+  "base_bottom": 8.0,
+  "floor_top": 11.2,
+  "rim_top": 35.0,
+  "shelf_top": 60.0,
+  "pi_pcb_bottom": 75.0,
+  "roof_z": 147.0,
+  "lid_top": 149.0,
+  "owner_confirmed_controller": "Raspberry Pi 5, 16 GB",
+  "owner_confirmed_drive_motors": "two yellow 6 V TT geared motors",
+  "owner_confirmed_rear_support": "third TT assembly, faulty motor; wheel spins freely by hand",
+  "caster_status": "lost; future replacement adapter only",
+  "driver_status": "planned for 2026-11-20, module not purchased/confirmed",
+  "motor_battery_status": "planned for 2026-11-20, pack not selected/measured",
+  "pi_cooler_status": "not confirmed",
+  "breadboard_status": "owner explicitly excluded it from this build",
+  "measurements_confirmed": false,
+  "layout_placeholders_NOT_measured": {
+    "tt_body_xyz": [
+      23.0,
+      70.0,
+      26.0
+    ],
+    "tt_shaft_offset_y": 20.0,
+    "drive_motor_centres_x": 102.5,
+    "drive_motor_centre_y": -55.0,
+    "drive_wheel_centres_x": 130.0,
+    "drive_axle_y": -75.0,
+    "wheel_diameter": 65.0,
+    "wheel_width": 26.0,
+    "rear_wheel_centre": [
+      0.0,
+      126.0,
+      32.5
+    ],
+    "rear_tt_motor_centre": [
+      25.0,
+      106.0,
+      32.5
+    ],
+    "motor_battery_xyz": [
+      95.0,
+      65.0,
+      30.0
+    ],
+    "motor_driver_xyz": [
+      28.0,
+      34.0,
+      15.0
+    ],
+    "hx711_xyz": [
+      21.0,
+      34.0,
+      10.0
+    ],
+    "pi_cooler_xyz": [
+      52.0,
+      35.0,
+      24.0
+    ],
+    "camera_pcb_xyz": [
+      25.0,
+      24.0,
+      2.0
+    ],
+    "lcd_pcb_xyz": [
+      87.0,
+      36.0,
+      20.0
+    ],
+    "load_cell_xyz": [
+      80.0,
+      12.7,
+      12.7
+    ],
+    "load_cell_fixed_end_bond_length": 16.0,
+    "ultrasonic_transducer_diameter": 16.6,
+    "ultrasonic_spacing": 26.0
+  },
+  "rear_interface": {
+    "type": "sliding dovetail, rear insertion, removable printed cross pin",
+    "x": 53.0,
+    "tongue_length": 52.0,
+    "nominal_clearance_per_side": 0.4,
+    "y": 115.0,
+    "pin": "extended D-section pin with flat print face; 80 mm shaft, internal receiver to side wall"
+  },
+  "notes": [
+    "Owner explicitly requested 300 x 240 mm on 19 November 2026; compact 180 x 140 mm set is archived.",
+    "One connected base; body geometry and mount positions are redesigned, not uniformly scaled. Hardware interface dimensions remain realistic and unmeasured.",
+    "Side TT glue cradles have 27 x 76 mm interiors and sit outside the electronics shelf footprint.",
+    "Motor-battery well has 104 x 74 mm interior; battery is planned, its 95 x 65 x 30 mm reference is an allocation only.",
+    "Main floor is 3.2 mm. Integral local post landing preserves the existing 2 mm material beneath its blind socket.",
+    "Only two scale prints. Tray width grows to 170 mm; sensing span remains suspended with no under-cell bar or separate spacer blocks.",
+    "LCD1602, small black uncapped PCB button and Pi 5 interfaces are not scaled up. No breadboard.",
+    "Rear wheel module remains replaceable. Longer rear retaining pin now prints flat, rather than as a tall thin cylinder.",
+    "Exact 300 mm length consumes the nominal K1 Max bed length. No outer brim/skirt/raft. Supports and purge/calibration paths must stay inside the actual printer profile. Do not bypass an out-of-bounds warning.",
+    "Actual motor/wheel/camera/cell/button/cooler and battery/driver dimensions, physical performance and power routing remain unverified."
+  ],
+  "button_mount": {
+    "type": "integrated open finger well and rear adhesive land",
+    "centre_yz_mm": [
+      -95,
+      86
+    ],
+    "opening_yz_mm": [
+      16.5,
+      16.5
+    ],
+    "outer_yz_mm": [
+      23,
+      23
+    ],
+    "rear_glue_face_x_mm": 108,
+    "front_rim_x_mm": 118,
+    "measured_fit": false
+  },
+  "print_bed": {
+    "x": 300,
+    "y": 300,
+    "z": 300,
+    "base_edge_clearance_y_mm": 0,
+    "toolpaths_verified": false,
+    "requires_new_slicing": true
+  },
+  "scale_y_shift": 60.0,
+  "rear_y_shift": 60.0
+}

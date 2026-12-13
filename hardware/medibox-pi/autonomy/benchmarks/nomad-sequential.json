@@ -1,0 +1,38 @@
+{
+  "model": "nomad",
+  "motors": "physically disabled by operator",
+  "offline": true,
+  "machine": "aarch64",
+  "python": "3.13.5",
+  "threads": 2,
+  "accuracy": null,
+  "accuracyNote": "Requires held-out annotated environment frames; latency does not establish accuracy",
+  "frames": 10,
+  "frameDigest": "8c5a3985d2905538a2568d506d4ccd5a24d60fdc5c70a6d6d460024458e21c83",
+  "resolution": [
+    1280,
+    720
+  ],
+  "inputSize": 96,
+  "experimentalOnly": true,
+  "loadSeconds": 4.053760219999276,
+  "status": "measured",
+  "iterations": 10,
+  "latencyMs": [
+    425.3714279993801,
+    414.40972599957604,
+    416.1940620006135,
+    421.4432819999274,
+    417.85278800034575,
+    408.68373299963423,
+    408.2668969995211,
+    412.644184999408,
+    432.60733499937487,
+    423.3924680002019
+  ],
+  "p50Ms": 417.0234250004796,
+  "p95Ms": 429.3511768493772,
+  "meanFps": 2.3918490163574555,
+  "peakRssMiB": 580.0625,
+  "temperatureC": 70.5
+}

@@ -1,0 +1,14 @@
+# Isolated benchmark environment, Python 3.13 ARM64. Install torch/torchvision
+# from https://download.pytorch.org/whl/cpu first (never the CUDA wheels).
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
+numpy==2.2.4
+opencv-python==4.12.0.88
+ultralytics==8.4.237
+ncnn==1.0.20261020
+pnnx==20260526
+einops==0.8.2
+diffusers==0.43.0
+efficientnet-pytorch==0.7.1
+gdown==6.5.2
+cmake==4.5.1
