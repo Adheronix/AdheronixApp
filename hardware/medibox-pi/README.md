@@ -168,10 +168,18 @@ confirmed real iPhone pairing, all four wheels forward using the app, and stoppi
 on arrow release. The owner also confirmed that the app displays the code and reports “Camera sees
 the tag”. The ultrasonic supply is now owner-confirmed near 5 V and the
 controller receives real, changing distance samples around 35–53 cm. It reports
-following available while stopped/unarmed. Turning, physical tag-loss/obstacle
-stops and floor following remain operator acceptance checks. Service restarts
+following available while stopped/unarmed. The owner subsequently confirmed the lifted-wheel Follow test starts and stops
+correctly when the code is hidden, without the former centering error. Physical
+turning direction and floor following remain operator
+acceptance checks. Service restarts
 require reconnecting with
 the same private code; motion is never restored automatically.
+
+The owner also verified, with wheels lifted, that a book below the camera at
+20–25 cm stops the wheels while the tag stays visible. Offline autonomous delivery
+development and its remaining acceptance gates are documented in
+[autonomy/README.md](autonomy/README.md). That separate research runtime has no
+motor or medication-lock interface; it does not replace the working service.
 
 References: [Adafruit split power](https://learn.adafruit.com/adafruit-motor-shield-v2-for-arduino/powering-motors),
 [OpenCV ArUco](https://docs.opencv.org/4.x/d5/dae/tutorial_aruco_detection.html),

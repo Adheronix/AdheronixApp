@@ -26,6 +26,7 @@ def motor():
     m.lock = threading.RLock()
     m.serial = Serial()
     m.speed = 90
+    m.drive_speed = 90
     m.max_speed = 140
     m.direction = 'stop'
     m.deadline = 0
@@ -225,6 +226,19 @@ class HttpTests(unittest.TestCase):
         self.assertTrue(json.loads(payload)['capabilities']['follow'])
         connection.close()
 
+    def test_pc_tag_page_is_public_and_contains_only_the_marker(self):
+        connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port)
+        with mock.patch.object(self.server.box.follower, 'target', return_value={'cells': [[1] * 6 for _ in range(6)]}):
+            connection.request('GET', '/tag')
+            response = connection.getresponse()
+            payload = response.read().decode()
+        self.assertEqual(response.status, 200)
+        self.assertEqual(payload.count('class="cell black"'), 36)
+        self.assertIn('tracking code 23', payload)
+        self.assertNotIn('private-cloud-key', payload)
+        self.assertNotIn('123456', payload)
+        connection.close()
+
 
 class WheelPromptTests(unittest.TestCase):
     def test_facing_operator_viewpoint(self):
@@ -345,6 +359,8 @@ class FollowTests(unittest.TestCase):
     def ready_box(self):
         b = box()
         b.follower.camera_ready = True
+        b.follower.frame_time = time.monotonic()
+        b.follower.match_count = 3
         b.follower.observation = {'x': 0, 'size': 0.14, 'time': time.monotonic()}
         b.distance_cm = 100
         b.distance_time = time.monotonic()
@@ -437,6 +453,151 @@ class FollowTests(unittest.TestCase):
         with self.assertRaises(ValueError): b.action('follow-reference', {})
         self.assertFalse(b.motor.armed)
         self.assertIsNone(b.follower.desired)
+
+
+class SearchTests(unittest.TestCase):
+    def ready(self, reference=True):
+        b = box()
+        b.config['supervised_search_bench'] = True
+        b.follower.camera_ready = True
+        b.follower.frame_time = 100
+        b.follower.desired = 0.14 if reference else None
+        b.distance_cm = 100
+        b.distance_time = 100
+        return b
+
+    def test_free_turn_search_is_disabled_in_production_by_default(self):
+        b = self.ready()
+        b.config.pop('supervised_search_bench')
+        with self.assertRaisesRegex(ValueError, 'lifted-wheel'):
+            self.start(b)
+        self.assertFalse(b.motor.armed)
+
+    def start(self, b):
+        with mock.patch('tag_follow.time.monotonic', return_value=100):
+            result = b.action('follow-start', {'search': True})
+            b.action('follow-heartbeat', result)
+        return result
+
+    def tick(self, b, now, observation=None, matches=0, distance=100, camera=True):
+        b.follower.frame_time = now if camera else now - 1
+        b.distance_cm, b.distance_time = distance, now
+        b.follower.deadline = now + 0.6
+        b.follower.observation = None if observation is None else {**observation, 'time': now}
+        b.follower.match_count = matches
+        with mock.patch('tag_follow.time.monotonic', return_value=now):
+            b.follower.tick()
+
+    def test_search_requires_a_saved_gap_if_code_is_not_visible(self):
+        b = self.ready(reference=False)
+        with mock.patch('tag_follow.time.monotonic', return_value=100):
+            with self.assertRaisesRegex(ValueError, 'stopping distance'):
+                b.action('follow-start', {'search': True})
+        self.assertFalse(b.motor.armed)
+
+    def test_search_cannot_move_until_client_confirms_start(self):
+        b = self.ready()
+        with mock.patch('tag_follow.time.monotonic', return_value=100):
+            b.action('follow-start', {'search': True})
+        self.tick(b, 100.4)
+        self.assertEqual(b.motor.direction, 'stop')
+        self.assertFalse(b.follower.confirmed)
+
+    def test_search_only_turns_and_caps_power(self):
+        b = self.ready()
+        b.motor.speed = 140
+        self.start(b)
+        self.tick(b, 100.1)
+        self.assertEqual(b.motor.direction, 'stop')
+        self.tick(b, 100.5)
+        self.assertEqual(b.motor.direction, 'right')
+        self.assertEqual(b.motor.drive_speed, 90)
+        self.assertEqual(b.follower.phase, 'searching')
+
+    def test_search_times_out_to_stationary_waiting_and_does_not_rescan_forever(self):
+        b = self.ready()
+        self.start(b)
+        self.tick(b, 100.1)
+        self.tick(b, 109)
+        self.assertEqual(b.follower.phase, 'waiting')
+        self.assertEqual(b.motor.direction, 'stop')
+        self.assertTrue(b.follower.active)
+        self.tick(b, 150)
+        self.assertEqual(b.motor.direction, 'stop')
+        self.assertEqual(b.follower.phase, 'waiting')
+
+    def test_waiting_reacquires_only_after_three_real_frame_matches(self):
+        b = self.ready()
+        self.start(b)
+        self.tick(b, 100.1)
+        self.tick(b, 109)
+        observation = {'x': 0, 'size': 0.08}
+        self.tick(b, 109.1, observation, matches=2)
+        self.assertEqual(b.motor.direction, 'stop')
+        self.tick(b, 109.2, observation, matches=3)
+        self.assertEqual(b.follower.phase, 'tracking')
+        self.assertEqual(b.motor.direction, 'forward')
+
+    def test_lost_code_stops_forward_then_searches_and_can_follow_again(self):
+        b = self.ready()
+        self.start(b)
+        self.tick(b, 100.1, {'x': 0, 'size': 0.08}, matches=3)
+        self.assertEqual(b.motor.direction, 'forward')
+        self.tick(b, 100.2)
+        self.assertEqual(b.motor.direction, 'stop')
+        self.tick(b, 100.6)
+        self.assertIn(b.motor.direction, ('left', 'right'))
+        self.tick(b, 100.7, {'x': 0, 'size': 0.08}, matches=3)
+        self.assertEqual(b.motor.direction, 'forward')
+
+    def test_search_starts_toward_the_last_seen_side(self):
+        b = self.ready()
+        b.follower.last_x = -0.5
+        self.start(b)
+        self.tick(b, 100.1)
+        self.tick(b, 100.5)
+        self.assertEqual(b.motor.direction, 'left')
+
+    def test_obstacle_or_missing_sensor_disarms_search_and_never_auto_restarts(self):
+        for distance in (20, None):
+            b = self.ready()
+            self.start(b)
+            self.tick(b, 100.1, distance=distance)
+            self.assertFalse(b.motor.armed)
+            self.assertFalse(b.follower.active)
+            self.tick(b, 100.2, {'x': 0, 'size': 0.08}, matches=3)
+            self.assertEqual(b.motor.direction, 'stop')
+
+    def test_stale_camera_cannot_be_treated_as_a_missing_tag_to_search(self):
+        b = self.ready()
+        self.start(b)
+        self.tick(b, 100.1, camera=False)
+        self.assertFalse(b.motor.armed)
+        self.assertFalse(b.follower.active)
+
+    def test_expired_heartbeat_stops_immediately_without_waiting_for_motor_lease(self):
+        b = self.ready()
+        result = self.start(b)
+        b.motor.command('forward', 100)
+        with mock.patch('tag_follow.time.monotonic', return_value=100.7):
+            with self.assertRaises(ValueError): b.action('follow-heartbeat', result)
+        self.assertFalse(b.motor.armed)
+        self.assertEqual(b.motor.direction, 'stop')
+        self.assertEqual(b.motor.serial.written[-1], b'STOP\n')
+
+    def test_stop_revokes_search_and_future_tag_reappearance(self):
+        b = self.ready()
+        result = self.start(b)
+        b.action('stop', {})
+        self.tick(b, 100.2, {'x': 0, 'size': 0.08}, matches=3)
+        self.assertEqual(b.motor.direction, 'stop')
+        with self.assertRaises(ValueError): b.action('follow-heartbeat', result)
+
+    def test_invalid_search_mode_is_rejected(self):
+        b = self.ready()
+        with mock.patch('tag_follow.time.monotonic', return_value=100):
+            with self.assertRaises(ValueError): b.action('follow-start', {'search': 'yes'})
+        self.assertFalse(b.motor.armed)
 
 
 if __name__ == '__main__': unittest.main()

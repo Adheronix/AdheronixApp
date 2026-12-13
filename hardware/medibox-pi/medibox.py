@@ -29,6 +29,7 @@ class Motor:
         self.lock = threading.RLock()
         self.max_speed = min(160, max(80, int(max_speed)))
         self.speed = min(self.max_speed, max(0, int(speed)))
+        self.drive_speed = self.speed
         self.direction = 'stop'
         self.deadline = 0
         self.armed = False
@@ -55,13 +56,17 @@ class Motor:
         if not self.ready:
             self.error = 'Load the I2C drive firmware and check the motor shield connection'
 
-    def command(self, direction, now=None):
+    def command(self, direction, now=None, speed=None):
         now = time.monotonic() if now is None else now
         if direction not in ('stop', 'forward', 'backward', 'left', 'right'):
             raise ValueError('Unknown direction')
         with self.lock:
             if direction != 'stop' and (not self.armed or not self.ready):
                 raise ValueError('Enable driving first; Arduino must be connected')
+            power = self.speed if speed is None else int(speed)
+            if not 0 <= power <= self.max_speed:
+                raise ValueError('Motor power exceeds the configured supply limit')
+            self.drive_speed = power
             self.direction = direction
             self.deadline = now + 0.55 if direction != 'stop' else 0
             if direction == 'stop':
@@ -74,7 +79,7 @@ class Motor:
                 self.stop()
             if self.direction != 'stop':
                 left, right = {'forward': (1, 1), 'backward': (-1, -1), 'left': (-1, 1), 'right': (1, -1)}[self.direction]
-                self.serial.write(f'DRIVE {left * self.speed} {right * self.speed}\n'.encode())
+                self.serial.write(f'DRIVE {left * self.drive_speed} {right * self.drive_speed}\n'.encode())
             # Drain acknowledgements; never let a blocked network request delay this loop.
             if self.serial.in_waiting:
                 reply = self.serial.read(self.serial.in_waiting).decode(errors='replace').strip()
@@ -428,7 +433,7 @@ class Box:
             self.action('stop', {})
             if not self.motor or not self.motor.ready:
                 raise ValueError('Arduino is not ready')
-            self.follower.begin()
+            self.follower.begin(search=data.get('search', False))
             self.motor.armed = True
             self.motion_token = secrets.token_urlsafe(24)
             return {'motionToken': self.motion_token}
@@ -511,6 +516,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, (ROOT / 'phone.html').read_text(), html=True)
         if self.path == '/api/discovery':
             return self.send(200, self.server.box.discovery())
+        if self.path == '/tag':
+            return self.send(200, self.server.box.follower.target_page(), html=True)
         if not self.authenticated():
             return self.send(401, {'error': 'Enter the pairing code'})
         if self.path == '/api/state':
