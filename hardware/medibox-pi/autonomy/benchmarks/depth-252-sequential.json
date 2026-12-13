@@ -1,0 +1,44 @@
+{
+  "model": "depth-anything-v2-small",
+  "motors": "physically disabled by operator",
+  "offline": true,
+  "machine": "aarch64",
+  "python": "3.13.5",
+  "threads": 2,
+  "accuracy": null,
+  "accuracyNote": "Requires held-out annotated environment frames; latency does not establish accuracy",
+  "frames": 10,
+  "frameDigest": "8c5a3985d2905538a2568d506d4ccd5a24d60fdc5c70a6d6d460024458e21c83",
+  "resolution": [
+    1280,
+    720
+  ],
+  "inputSize": 252,
+  "tensorShape": [
+    1,
+    3,
+    252,
+    448
+  ],
+  "depthScale": "relative inverse depth; not metres",
+  "loadSeconds": 3.7575353740003266,
+  "status": "measured",
+  "iterations": 10,
+  "latencyMs": [
+    1096.8032179998772,
+    1110.1641490004113,
+    1115.1506800006246,
+    1104.5550319995527,
+    1105.0602559998879,
+    1089.7322970004097,
+    1110.5951609997646,
+    1123.8807049994648,
+    1128.7947909995637,
+    1133.7210619994949
+  ],
+  "p50Ms": 1110.379655000088,
+  "p95Ms": 1131.5042400495258,
+  "meanFps": 0.8994053477303169,
+  "peakRssMiB": 627.875,
+  "temperatureC": 79.85
+}
