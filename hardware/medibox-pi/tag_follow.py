@@ -112,7 +112,10 @@ button{padding:12px 20px;border-radius:12px;border:1px solid #177c87;background:
                           else 'Front sensor has no fresh reading — following unavailable')
             if self.camera_ready and not camera_live:
                 reason = 'Waiting for fresh camera frames'
-            return {'available': camera_live and verified and clear, 'active': self.active,
+            observation_only = bool(self.box.config.get('autonomy_observation', False))
+            if observation_only:
+                reason = 'Navigation observation mode: all driving is disabled'
+            return {'available': camera_live and verified and clear and not observation_only, 'active': self.active,
                     'cameraReady': camera_live, 'tagVisible': seen, 'tagId': self.marker_id,
                     'referenceSupported': True, 'referenceSet': self.desired is not None,
                     'searchSupported': bool(self.box.config.get('supervised_search_bench', False)),
@@ -266,14 +269,36 @@ button{padding:12px 20px;border-radius:12px;border:1px solid #177c87;background:
                                                                controls={'FrameRate': 15}))
             if 'AfMode' in camera.camera_controls:
                 from libcamera import controls
-                camera.set_controls({'AfMode': controls.AfModeEnum.Continuous})
+                fixed_focus = self.box.config.get('camera_fixed_lens_position')
+                if fixed_focus is None:
+                    camera.set_controls({'AfMode': controls.AfModeEnum.Continuous})
+                elif type(fixed_focus) not in (int, float) or not math.isfinite(fixed_focus) or not 0 <= fixed_focus <= 32:
+                    raise ValueError('Invalid fixed camera lens position')
+                else:
+                    camera.set_controls({'AfMode': controls.AfModeEnum.Manual, 'LensPosition': fixed_focus})
             camera.start()
             self.camera_ready = True
             self.error = None
             while self.box.running:
                 # Time before capture, so a frozen capture cannot refresh an old observation.
                 captured = time.monotonic()
-                frame = camera.capture_array('main')
+                publisher = getattr(self.box, 'frame_publisher', None)
+                metadata = {}
+                if publisher:
+                    request = camera.capture_request()
+                    try:
+                        frame = request.make_array('main')
+                        metadata = request.get_metadata()
+                    finally:
+                        request.release()
+                else:
+                    frame = camera.capture_array('main')
+                if publisher:
+                    lens = metadata.get('LensPosition')
+                    fixed = self.box.config.get('camera_fixed_lens_position')
+                    locked = fixed is not None and lens is not None and abs(lens - fixed) < .05
+                    publisher.offer(frame, captured, self.box.distance_cm, self.box.distance_time,
+                                    lens_position=lens, focus_locked=locked)
                 gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                 corners, ids, _ = detector.detectMarkers(gray) if detector else cv2.aruco.detectMarkers(gray, dictionary)
                 matches = [] if ids is None else [i for i, value in enumerate(ids.flatten()) if int(value) == self.marker_id]

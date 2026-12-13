@@ -128,6 +128,10 @@ class Box:
         self.distance_raw_time = 0
         self.distance_filter = DistanceFilter()
         self.follower = TagFollower(self)
+        self.frame_publisher = None
+        if self.config.get('autonomy_observation', False):
+            from autonomy.frame_bus import FramePublisher
+            self.frame_publisher = FramePublisher(Path('/dev/shm') / ('medibox-' + str(os.getuid())) / 'camera.packet')
         try:
             self.motor = Motor(self.config['serial_port'], self.config.get('speed', 90), self.config.get('max_speed', 140), self.config.get('motor_order'), self.config.get('motor_signs'))
         except Exception as exc:
@@ -154,6 +158,9 @@ class Box:
             if self.motor:
                 try:
                     with self.lock:
+                        if self.config.get('autonomy_observation', False) and (self.motor.armed or self.motor.direction != 'stop'):
+                            self.follower.stop()
+                            self.motor.stop()
                         self.follower.tick()
                         if self.distance_cm is not None and self.distance_cm < 20 and self.motor.direction == 'forward':
                             self.motor.stop()
@@ -378,6 +385,7 @@ class Box:
                 'direction': self.motor.direction if self.motor else 'stop',
                 'wheelMapVerified': bool(self.config.get('wheel_map_verified')),
                 'follow': self.follower.state(),
+                'navigationMode': 'observation-only' if self.config.get('autonomy_observation', False) else 'manual-and-tag-follow',
                 'lcd': self.lcd_status,
                 'distanceCm': round(self.distance_cm, 1) if distance_fresh and self.distance_cm is not None else None,
                 'distanceRawCm': self.distance_raw_cm if raw_fresh else None,
@@ -385,6 +393,9 @@ class Box:
                 'medicine': self.schedule.get('medicine'), 'scheduledTime': self.schedule.get('scheduledTime')}
 
     def action(self, action, data):
+        if self.config.get('autonomy_observation', False) and action in ('arm', 'move', 'follow-start'):
+            self.action('stop', {})
+            raise ValueError('Navigation observation mode: all driving is disabled')
         if action in ('stop', 'follow-stop'):
             self.follower.stop()
             self.motion_token = None
@@ -522,6 +533,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(401, {'error': 'Enter the pairing code'})
         if self.path == '/api/state':
             return self.send(200, self.server.box.state())
+        if self.path == '/api/navigation':
+            try:
+                path = ROOT / 'autonomy-runtime' / 'status.json'
+                if path.stat().st_size > 32768:
+                    raise ValueError('Invalid navigation status')
+                value = json.loads(path.read_text())
+                if not 0 <= time.monotonic() - value['updatedMonotonic'] <= 2:
+                    raise ValueError('Navigation observer is not running')
+                return self.send(200, value)
+            except (OSError, ValueError, KeyError, TypeError):
+                return self.send(200, {'mode': 'observation-only', 'state': 'STOPPED', 'motorsEnabled': False,
+                                       'accessAuthorized': False, 'reason': 'Navigation observer unavailable'})
         if self.path == '/api/follow-target':
             return self.send(200, self.server.box.follower.target())
         self.send(404, {'error': 'Not found'})

@@ -65,6 +65,16 @@ def box():
 
 
 class SafetyTests(unittest.TestCase):
+    def test_observation_mode_blocks_all_actuation_and_revokes_existing_arm(self):
+        for action,data in [('arm',{}),('move',{'direction':'forward'}),('follow-start',{})]:
+            b = box()
+            b.motor.armed = True
+            b.config['autonomy_observation'] = True
+            with self.assertRaisesRegex(ValueError, 'all driving is disabled'):
+                b.action(action,data)
+            self.assertFalse(b.motor.armed)
+            self.assertEqual(b.motor.serial.written[-1],b'STOP\n')
+
     def test_cannot_move_before_arm(self):
         with self.assertRaises(ValueError): motor().command('forward', 1)
 
