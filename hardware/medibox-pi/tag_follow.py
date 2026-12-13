@@ -151,10 +151,15 @@ class TagFollower:
         try:
             import cv2
             from picamera2 import Picamera2
+            from libcamera import Transform
+            rotation = self.box.config.get('camera_rotation', 0)
+            if type(rotation) is not int or rotation not in (0, 180):
+                raise ValueError('camera_rotation must be 0 or 180')
             dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
             detector = cv2.aruco.ArucoDetector(dictionary) if hasattr(cv2.aruco, 'ArucoDetector') else None
             camera = Picamera2()
             camera.configure(camera.create_video_configuration(main={'size': (1280, 720), 'format': 'RGB888'},
+                                                               transform=Transform(hflip=rotation == 180, vflip=rotation == 180),
                                                                controls={'FrameRate': 15}))
             if 'AfMode' in camera.camera_controls:
                 from libcamera import controls

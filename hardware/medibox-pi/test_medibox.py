@@ -235,6 +235,36 @@ class WheelPromptTests(unittest.TestCase):
 
 
 class FollowTests(unittest.TestCase):
+    def test_camera_applies_mount_rotation_before_tracking(self):
+        for rotation in (0, 180, 90):
+            with self.subTest(rotation=rotation):
+                b = box()
+                b.running = True
+                b.config['camera_rotation'] = rotation
+                camera = mock.Mock()
+                camera.camera_controls = {}
+                def capture(_):
+                    b.running = False
+                    return SimpleNamespace(shape=(720, 1280, 3))
+                camera.capture_array.side_effect = capture
+                fake_cv = SimpleNamespace(COLOR_BGR2GRAY=6, cvtColor=lambda frame, _: frame,
+                    aruco=SimpleNamespace(DICT_4X4_50=0, getPredefinedDictionary=lambda _: object(),
+                        ArucoDetector=lambda _: SimpleNamespace(detectMarkers=lambda frame: ([], None, []))))
+                modules = {'cv2': fake_cv, 'picamera2': SimpleNamespace(Picamera2=lambda: camera),
+                    'libcamera': SimpleNamespace(Transform=lambda **kwargs: kwargs)}
+                with mock.patch.dict('sys.modules', modules), mock.patch('tag_follow.time.sleep'):
+                    b.follower.camera_loop()
+                if rotation == 90:
+                    camera.create_video_configuration.assert_not_called()
+                    self.assertIn('ValueError', b.follower.error)
+                else:
+                    options = camera.create_video_configuration.call_args.kwargs
+                    self.assertEqual(options['transform'], {'hflip': rotation == 180, 'vflip': rotation == 180})
+                    camera.start.assert_called_once()
+                    camera.close.assert_called_once()
+                self.assertFalse(b.motor.armed)
+                self.assertEqual(b.motor.serial.written, [])
+
     def test_lost_stale_out_of_range_obstacle_and_sensor_failure_stop(self):
         good = {'x': 0, 'size': 0.1, 'time': 10}
         for obs, distance, stamp in [(None, 100, 10), ({**good, 'time': 9}, 100, 10),

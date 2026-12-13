@@ -7,6 +7,7 @@
   "motor_signs": [1, 1, 1, 1],
   "wheel_map_verified": false,
   "follow_tag_id": 23,
+  "camera_rotation": 0,
   "port": 8080,
   "pairing_code": "REPLACE_WITH_RANDOM_SIX_DIGITS",
   "api_url": "https://adheronix-api.diamondhardware.co",

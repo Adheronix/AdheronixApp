@@ -89,7 +89,11 @@ This camera mode requires line of sight; it is not radio/radar tracking.
 Dependencies: `python3-serial`, `python3-gpiozero`, `python3-lgpio`, `python3-smbus`,
 `python3-picamera2`, and `python3-opencv` with `cv2.aruco`. Camera Module 3 uses
 continuous autofocus and a 1280 × 720, 15 fps tracking stream. The phone tag
-scales to the available screen width, with a white margin. The service is the existing user unit `medibox`, not root.
+scales to the available screen width, with a white margin. Set `camera_rotation` to
+`180` when the camera view is upside down on an upright robot (otherwise `0`).
+The Pi applies this rotation before detection so steering follows the corrected
+left/right image coordinates. The owner’s current mount requires `180`; an actual
+upright capture was verified after deployment. The service is the existing user unit `medibox`, not root.
 
 Build the production I2C sketch with `python3 build_firmware.py --deps <libraries>`.
 The builder uses the installed Arduino AVR toolchain and the official Adafruit
@@ -129,10 +133,10 @@ battery voltage under load and floor behavior need their own physical acceptance
 ## Validation
 
 Run `python3 -m unittest -v test_medibox.py` (temporary local HTTP port required).
-The 28 tests cover local pairing/revocation, request origins, nonce replay, motor
+The 29 tests cover local pairing/revocation, request origins, nonce replay, motor
 identity, speed ceiling, watchdog expiry, scale calibration, visual steering,
 missing/stale sensors, tag loss, unconfirmed follow starts and unmapped wheels.
-All 28 tests also passed on the physical Pi after the wall-reference update.
+All 29 tests also passed on the physical Pi after the wall-reference update.
 The SDK 58 mobile bundle, TypeScript, ESLint and native protocol tests also pass.
 
 Deployed 13 December: Uno flash verified (12,684 bytes), Pi service active, motor
