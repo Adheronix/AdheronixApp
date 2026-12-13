@@ -115,8 +115,11 @@ reach Pi GPIO. No Pi peripheral is reassigned to the covered Uno headers.
 
 Distance validity is tracked from each actual sensor reading, including no-echo;
 it does not refresh the timestamp from gpiozero’s cached moving average. The
-latest deployment still reports no valid echo, so floor following is blocked until
-that physical sensor check succeeds.
+initial no-echo condition was traced alongside a 3.3 V sensor supply and a
+physical-pin/GPIO numbering mismatch. The owner reports two 10 kΩ divider
+resistors and the corrected signal wiring; VCC/GND now measures approximately
+5 V. Twenty live samples returned 35.5–52.8 cm. These establish real echoes;
+close-obstacle stopping and floor behavior still need operator acceptance.
 
 Existing signed HX711 calibration, cloud weight upload, schedule fetch and patient
 dose confirmation behavior are preserved. No invented weight is uploaded, and no
@@ -129,6 +132,7 @@ Run `python3 -m unittest -v test_medibox.py` (temporary local HTTP port required
 The 28 tests cover local pairing/revocation, request origins, nonce replay, motor
 identity, speed ceiling, watchdog expiry, scale calibration, visual steering,
 missing/stale sensors, tag loss, unconfirmed follow starts and unmapped wheels.
+All 28 tests also passed on the physical Pi after the wall-reference update.
 The SDK 58 mobile bundle, TypeScript, ESLint and native protocol tests also pass.
 
 Deployed 13 December: Uno flash verified (12,684 bytes), Pi service active, motor
@@ -138,9 +142,11 @@ map: logical FL/RL/FR/RR uses ports `[4, 3, 2, 1]`, with all four signs `-1`.
 The service loaded the verified map and STOP rejected a stale drive nonce. The owner
 confirmed real iPhone pairing, all four wheels forward using the app, and stopping
 on arrow release. The owner also confirmed that the app displays the code and reports “Camera sees
-the tag”. Turning, valid obstacle distance and floor following remain operator
-acceptance checks. The front sensor still reports no
-valid echo. A camera update restarted the service and requires reconnecting with
+the tag”. The ultrasonic supply is now owner-confirmed near 5 V and the
+controller receives real, changing distance samples around 35–53 cm. It reports
+following available while stopped/unarmed. Turning, physical tag-loss/obstacle
+stops and floor following remain operator acceptance checks. Service restarts
+require reconnecting with
 the same private code; motion is never restored automatically.
 
 References: [Adafruit split power](https://learn.adafruit.com/adafruit-motor-shield-v2-for-arduino/powering-motors),
