@@ -1,0 +1,21 @@
+{
+  "revision": "Two-piece suspended load-cell stand and tray for the current 260 x 210 base",
+  "base_config": "base_only.json",
+  "post_centre_x": -30.0,
+  "cell_centre_y": 98.0,
+  "base_landing_top_z": 13.0,
+  "fixed_end_contact_z": 94.8,
+  "cell_xyz_ASSUMED_NOT_MEASURED": [80.0, 12.7, 12.7],
+  "fixed_end_bond_centre_x": -30.0,
+  "free_end_bond_centre_x": 30.0,
+  "tray_outer_xy": [170.0, 60.0],
+  "tray_centre_y": 46.0,
+  "tray_floor_bottom_z": 107.5,
+  "tray_floor_top_z": 110.5,
+  "tray_rim_top_z": 116.5,
+  "tray_wall": 2.0,
+  "separate_spacer_blocks": 0,
+  "under_cell_bar": false,
+  "screws": false,
+  "measured_cell_fit_verified": false
+}

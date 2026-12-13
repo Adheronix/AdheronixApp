@@ -1,0 +1,55 @@
+{
+  "revision": "Base only 260 x 210: original Pi raised support restored, locating pins removed",
+  "body_width": 210.0,
+  "body_length": 260.0,
+  "base_bottom": 8.0,
+  "floor_top": 11.2,
+  "rim_top": 35.0,
+  "wheel_diameter_placeholder": 65.0,
+  "wheel_width_placeholder": 26.0,
+  "wheel_clearance_diameter": 90.0,
+  "wheel_clearance_width": 38.0,
+  "drive_motor_centre_x": 86.0,
+  "drive_motor_centre_y": -45.0,
+  "drive_axle_y": -65.0,
+  "drive_wheel_centre_x": 115.0,
+  "motor_glue_pad_width": 30.0,
+  "motor_glue_pad_length": 86.0,
+  "fore_aft_test_mm": 7.5,
+  "lateral_test_mm": 1.5,
+  "battery_well_outer_xy": [
+    130.0,
+    96.0
+  ],
+  "battery_well_inner_xy": [
+    124.0,
+    90.0
+  ],
+  "battery_centre_y": -70.0,
+  "electronics_shelf_xy": [
+    170.0,
+    170.0
+  ],
+  "electronics_shelf_top": 60.0,
+  "pi_locating_pins": false,
+  "rear_shift_y": 40.0,
+  "cell_y": 98.0,
+  "measured_hardware_fit": false,
+  "requirements": [
+    "One base STL / one print",
+    "Existing bought TT rubber wheels; enlarged adjustable spaces, not enlarged wheels",
+    "Restore original raised Pi ring and round standoffs; remove ONLY the locating pins. No additional platform or rectangular blocks.",
+    "Only base is revised; lid/cover are outside this turn scope",
+    "No screws",
+    "Actual component dimensions remain unmeasured"
+  ],
+  "pi_original_support_xy": [
+    96.0,
+    68.0
+  ],
+  "pi_support_top": 63.0,
+  "pi_pcb_bottom": 75.0,
+  "pi_added_platform": false,
+  "pi_added_blocks": false,
+  "pi_original_support_restored": true
+}
