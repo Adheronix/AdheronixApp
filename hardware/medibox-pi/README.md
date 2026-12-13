@@ -1,5 +1,7 @@
 # Physical MediBox: Raspberry Pi and phone control
 
+**13 December 2026 hardware correction:** new photos identify the owner's current shield as a **PCA9685/TB6612 I2C board marked Motor Shield v3**, not the V1 board assumed below. Do not flash the V1 sketch onto that setup or interpret its command replies as motor operation. See [the separate PC wheel bench](i2c-wheel-bench/README.md). Its battery pack now has **five** 1.2 V AA cells. The following Pi deployment record is historical and has not been migrated to the new I2C bench protocol.
+
 Local phone control for a Raspberry Pi 5, USB Arduino Uno and **V1 L293D/74HC595 motor shield**. Uses the existing app API for device schedules and calibrated weight reports. No changes to the native app or patient dose-confirmation behavior are required.
 
 ## Operation
