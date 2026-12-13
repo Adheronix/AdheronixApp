@@ -70,7 +70,7 @@ export const localBoxService = {
     return value.cells;
   },
   action(binding: BoxBinding, action: string, body: Record<string, unknown> = {}) {
-    if (!["arm", "stop", "move", "speed", "follow-start", "follow-heartbeat", "follow-stop"].includes(action)) throw new Error("Unsupported box action.");
+    if (!["arm", "stop", "move", "speed", "follow-start", "follow-heartbeat", "follow-stop", "follow-reference"].includes(action)) throw new Error("Unsupported box action.");
     return request(binding.endpoint, "/api/" + action, body, binding.token, 1200);
   },
 };

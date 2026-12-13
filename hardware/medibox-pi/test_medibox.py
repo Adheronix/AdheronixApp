@@ -203,7 +203,9 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(paired['deviceId'], 'TEST-BOX')
         headers = {'Authorization': 'Bearer ' + paired['token']}
         self.assertEqual(self.request('/api/arm', {}, headers)[0], 200)
+        self.server.box.follower.desired = 0.14
         self.request('/api/pair', {'code': '123456', 'client': 'mobile'})
+        self.assertIsNone(self.server.box.follower.desired)
         self.assertEqual(self.request('/api/arm', {}, headers)[0], 401)
         self.assertFalse(self.server.box.motor.armed)
 
@@ -299,6 +301,28 @@ class FollowTests(unittest.TestCase):
         for distance, stamp in [(None, time.monotonic()), (20, time.monotonic()), (100, 0)]:
             b.distance_cm, b.distance_time = distance, stamp
             self.assertFalse(b.follower.state()['available'])
+
+    def test_wall_reference_survives_stop_and_start_from_farther_back(self):
+        b = self.ready_box()
+        b.action('follow-reference', {})
+        self.assertEqual(b.follower.desired, 0.14)
+        self.assertFalse(b.motor.armed)
+        b.follower.observation['size'] = 0.04
+        result = b.action('follow-start', {})
+        self.assertEqual(b.follower.desired, 0.14)
+        b.action('follow-heartbeat', result)
+        b.follower.tick()
+        self.assertEqual(b.motor.direction, 'forward')
+        b.action('stop', {})
+        b.distance_time = 0
+        with self.assertRaisesRegex(ValueError, 'sensor'): b.action('follow-start', {})
+
+    def test_reference_rejects_missing_or_invalid_tag_without_moving(self):
+        b = self.ready_box()
+        b.follower.observation = None
+        with self.assertRaises(ValueError): b.action('follow-reference', {})
+        self.assertFalse(b.motor.armed)
+        self.assertIsNone(b.follower.desired)
 
 
 if __name__ == '__main__': unittest.main()

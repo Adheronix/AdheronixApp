@@ -18,7 +18,7 @@ export interface LocalBoxState {
   speed: number;
   maxSpeed: number;
   distanceCm: number | null;
-  follow?: { available: boolean; active: boolean; cameraReady: boolean; tagVisible: boolean; reason: string; target?: string };
+  follow?: { available: boolean; active: boolean; cameraReady: boolean; tagVisible: boolean; reason: string; target?: string; referenceSupported?: boolean; referenceSet?: boolean };
 }
 export function privateIpv4(host: string): boolean {
   const parts = host.split(".");

@@ -155,6 +155,14 @@ function NativeBoxPanel({ owner }: { owner: string }) {
       }
     } catch (e) { if (current === generation.current) { stop(); setError(message(e)); } }
   }
+  async function setFollowDistance() {
+    if (!binding) return;
+    stop(); setError("");
+    try {
+      await localBoxService.action(binding, "follow-reference");
+      setState(await localBoxService.state(binding));
+    } catch (e) { setError(message(e)); }
+  }
   const direction = (value: Direction) => (
     <Pressable key={value} accessibilityRole="button" accessibilityLabel={value}
       disabled={!enabled || !state?.motorReady || !state.wheelMapVerified}
@@ -199,11 +207,16 @@ function NativeBoxPanel({ owner }: { owner: string }) {
         </View>
         <Chip tone={state?.follow?.tagVisible ? "green" : "neutral"} label={state?.follow?.tagVisible ? "Camera sees the tag" : "Waiting for the tag"} />
         <T variant="small" color={C.muted}>Front distance: {state?.distanceCm == null ? "no reading" : `${state.distanceCm} cm`}</T>
-        <T color={C.muted}>On a clear, level floor, face this screen toward the camera at the distance you want to keep. Tap Follow, then walk away slowly while keeping the tag visible.</T>
-        <T variant="small" color={C.muted}>{state?.follow?.reason} You can also print a screenshot of this tag for a wall target.</T>
+        <T color={C.muted}>On a clear, level floor, face this screen toward the camera. {state?.follow?.referenceSet ? "Follow keeps the saved gap; use Reset stopping distance to choose a new one." : "At the distance you want to keep, tap Follow."} Walk away slowly while keeping the tag visible.</T>
+        {state?.follow && !state.follow.available ? <Notice message={state.follow.reason} /> : <T variant="small" color={C.muted}>{state?.follow?.reason}</T>}
+        <T variant="small" color={C.muted}>You can also print a screenshot of this tag for a wall target.</T>
         {error ? <Notice error message={error} /> : null}
         <Button label={following ? "Following" : "Follow"} disabled={following || !state?.follow?.available || !state.follow.tagVisible} onPress={() => void follow()} />
         <Button label="STOP" variant="danger" onPress={() => stop()} />
+        {state?.follow?.referenceSupported ? <>
+          <Button label={state.follow.referenceSet ? "Reset stopping distance" : "Set stopping distance"} variant="secondary" disabled={following || !state.follow.available || !state.follow.tagVisible} onPress={() => void setFollowDistance()} />
+          <T variant="small" color={C.muted}>For a printed wall code, set the stopping distance first, then move the box farther back before tapping Follow. Reset this distance if the code’s display or print size changes.</T>
+        </> : null}
         <Button label="Close" variant="ghost" onPress={() => { stop(); setTarget(null); }} />
       </ScrollView></SafeAreaView>
     </Modal>

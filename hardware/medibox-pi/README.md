@@ -61,12 +61,19 @@ the complete black square and white margin visible. A screenshot can be printed
 for a wall target; a stationary wall tag is a test target, not a person to follow.
 
 On a clear level floor, face the tag toward the camera at the desired following
-distance, centred in the image, then tap Follow. Starting captures its apparent
-image size. Walk away slowly with the screen facing the robot. The robot turns
+distance, centred in the image, then tap Follow. The first start captures its apparent
+image size; later starts keep that saved reference until a new pairing or restart.
+Use **Reset stopping distance** to select a new gap. Walk away slowly with the screen facing the robot. The robot turns
 toward the visible tag and moves forward while the tag appears smaller than the
 captured size. It stops when that size is reached. This is relative image size,
 **not a calibrated distance in metres**; changing print/display size requires a
-new start. It never reverses automatically or searches blindly.
+new stopping-distance reference. It never reverses automatically or searches blindly.
+
+For a stationary wall print, place the stopped robot at the desired gap and tap
+**Set stopping distance**. Move the stopped robot farther back, keep the code in
+view, then tap Follow. It approaches the wall until the saved apparent size is
+reached. Saving this reference stops/disarms motion and requires a centred, fresh
+tag and valid front clearance; it cannot bypass the heartbeat or obstacle gates.
 
 The controller stops and disarms if the tag is lost, camera observations are stale,
 the target is too small/large, a front obstacle is below 35 cm, ultrasound is missing
@@ -119,7 +126,7 @@ battery voltage under load and floor behavior need their own physical acceptance
 ## Validation
 
 Run `python3 -m unittest -v test_medibox.py` (temporary local HTTP port required).
-The 26 tests cover local pairing/revocation, request origins, nonce replay, motor
+The 28 tests cover local pairing/revocation, request origins, nonce replay, motor
 identity, speed ceiling, watchdog expiry, scale calibration, visual steering,
 missing/stale sensors, tag loss, unconfirmed follow starts and unmapped wheels.
 The SDK 58 mobile bundle, TypeScript, ESLint and native protocol tests also pass.
@@ -130,8 +137,9 @@ and unmapped-wheel driving rejected. The owner subsequently completed the lifted
 map: logical FL/RL/FR/RR uses ports `[4, 3, 2, 1]`, with all four signs `-1`.
 The service loaded the verified map and STOP rejected a stale drive nonce. The owner
 confirmed real iPhone pairing, all four wheels forward using the app, and stopping
-on arrow release. Turning, tag visibility, valid obstacle distance and floor
-following remain operator acceptance checks. The front sensor still reports no
+on arrow release. The owner also confirmed that the app displays the code and reports “Camera sees
+the tag”. Turning, valid obstacle distance and floor following remain operator
+acceptance checks. The front sensor still reports no
 valid echo. A camera update restarted the service and requires reconnecting with
 the same private code; motion is never restored automatically.
 

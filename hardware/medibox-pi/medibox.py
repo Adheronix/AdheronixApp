@@ -412,6 +412,9 @@ class Box:
             if not self.motor:
                 raise ValueError('Arduino disconnected')
             self.motor.command(direction)
+        elif action == 'follow-reference':
+            self.action('stop', {})
+            self.follower.set_distance()
         elif action == 'follow-start':
             self.action('stop', {})
             if not self.motor or not self.motor.ready:
@@ -533,6 +536,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(401, {'error': 'Incorrect pairing code'})
                 with box.lock:
                     box.follower.stop()
+                    box.follower.clear_reference()
                     if box.motor:
                         box.motor.stop()
                     box.motion_token = None

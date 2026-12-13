@@ -61,6 +61,7 @@ class TagFollower:
                 reason = 'Front sensor has no clear, fresh reading — following unavailable'
             return {'available': self.camera_ready and verified and clear, 'active': self.active,
                     'cameraReady': self.camera_ready, 'tagVisible': seen, 'tagId': self.marker_id,
+                    'referenceSupported': True, 'referenceSet': self.desired is not None,
                     'reason': reason, 'target': 'ArUco 4x4 tag ' + str(self.marker_id)}
 
     def stop(self, reason='Following stopped'):
@@ -70,7 +71,11 @@ class TagFollower:
             self.deadline = 0
             self.reason = reason
 
-    def begin(self):
+    def clear_reference(self):
+        with self.lock:
+            self.desired = None
+
+    def set_distance(self):
         with self.lock:
             now = time.monotonic()
             if not self.camera_ready:
@@ -85,9 +90,26 @@ class TagFollower:
                                  self.box.distance_cm, self.box.distance_time)
             if reason != 'At the selected distance':
                 raise ValueError(reason)
-            # Each start captures the visible size. A wall print can have a different size
-            # from a phone screen; neither is treated as a calibrated metric distance.
+            # Save image size separately from starting: a fixed wall target must be
+            # approachable from farther back without redefining its stopping distance.
             self.desired = self.observation['size']
+
+    def begin(self):
+        with self.lock:
+            now = time.monotonic()
+            if self.desired is None:
+                self.set_distance()
+            if not self.camera_ready or not self.box.config.get('wheel_map_verified'):
+                raise ValueError('Camera and verified wheels must be ready')
+            if not self.observation or now - self.observation['time'] > 0.35:
+                raise ValueError('Show the tag clearly to the camera first')
+            if abs(self.observation['x']) > 0.18 or not 0.02 <= self.observation['size'] <= 0.6:
+                raise ValueError('Centre the visible tag before starting')
+            # Validate sensor freshness even if a previously saved reference is used.
+            _, reason = steering(self.observation, self.observation['size'], now,
+                                 self.box.distance_cm, self.box.distance_time)
+            if reason != 'At the selected distance':
+                raise ValueError(reason)
             self.active = True
             self.confirmed = False
             self.deadline = now + 0.6
