@@ -16,16 +16,18 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import urllib.request
 import urllib.error
+from tag_follow import TagFollower
+from distance_filter import DistanceFilter, DISTANCE_STALE_SECONDS
 
 ROOT = Path(__file__).resolve().parent
 
 
 class Motor:
-    def __init__(self, port, speed=90, max_speed=140):
+    def __init__(self, port, speed=90, max_speed=140, order=None, signs=None):
         import serial
         self.serial = serial.Serial(port, 115200, timeout=0.08, write_timeout=0.1)
         self.lock = threading.RLock()
-        self.max_speed = min(255, max(80, int(max_speed)))
+        self.max_speed = min(160, max(80, int(max_speed)))
         self.speed = min(self.max_speed, max(0, int(speed)))
         self.direction = 'stop'
         self.deadline = 0
@@ -33,16 +35,25 @@ class Motor:
         self.ready = False
         self.error = None
         self.last_ack = None
+        order = order or [1, 2, 3, 4]
+        signs = signs or [1, 1, 1, 1]
+        if sorted(order) != [1, 2, 3, 4] or len(signs) != 4 or any(value not in (-1, 1) for value in signs):
+            raise ValueError('Invalid wheel order or polarity configuration')
         time.sleep(2)
         self.serial.reset_input_buffer()
-        self.serial.write(b'STOP\nPING\n')
+        self.serial.write(b'STOP\nPING\nSTATUS\n')
         until = time.monotonic() + 2
+        identified = shield_ready = False
         while time.monotonic() < until:
-            if self.serial.readline().strip() == b'MEDIBOX_MOTOR_V1':
+            reply = self.serial.readline().strip()
+            identified = identified or reply == b'MEDIBOX_MOTOR_I2C_V1'
+            shield_ready = shield_ready or reply.startswith(b'SHIELD READY')
+            if identified and shield_ready:
+                self.serial.write(('MAP ' + ' '.join(map(str, [*order, *signs])) + '\n').encode('ascii'))
                 self.ready = True
                 break
         if not self.ready:
-            self.error = 'Arduino firmware not identified'
+            self.error = 'Load the I2C drive firmware and check the motor shield connection'
 
     def command(self, direction, now=None):
         now = time.monotonic() if now is None else now
@@ -60,16 +71,20 @@ class Motor:
         now = time.monotonic() if now is None else now
         with self.lock:
             if self.direction != 'stop' and now >= self.deadline:
-                self.command('stop', now)
+                self.stop()
             if self.direction != 'stop':
-                self.serial.write(f'MOVE {self.direction} {self.speed}\n'.encode())
+                left, right = {'forward': (1, 1), 'backward': (-1, -1), 'left': (-1, 1), 'right': (1, -1)}[self.direction]
+                self.serial.write(f'DRIVE {left * self.speed} {right * self.speed}\n'.encode())
             # Drain acknowledgements; never let a blocked network request delay this loop.
             if self.serial.in_waiting:
                 reply = self.serial.read(self.serial.in_waiting).decode(errors='replace').strip()
                 if reply:
-                    self.last_ack = reply.splitlines()[-1]
-                    if self.last_ack.startswith('ERR'):
-                        self.error = self.last_ack
+                    lines = reply.splitlines()
+                    self.last_ack = lines[-1]
+                    errors = [line for line in lines if line.startswith('ERR')]
+                    if errors:
+                        self.error = errors[-1]
+                        self.ready = False
                         self.stop()
 
     def stop(self):
@@ -94,6 +109,7 @@ class Box:
         self.events = collections.deque(maxlen=20)
         self.pin = str(self.config['pairing_code'])
         self.session = None
+        self.motion_token = None
         self.failures = {}
         self.motor = None
         self.motor_error = None
@@ -102,8 +118,13 @@ class Box:
         self.lcd = None
         self.lcd_status = 'Not enabled'
         self.distance_cm = None
+        self.distance_time = 0
+        self.distance_raw_cm = None
+        self.distance_raw_time = 0
+        self.distance_filter = DistanceFilter()
+        self.follower = TagFollower(self)
         try:
-            self.motor = Motor(self.config['serial_port'], self.config.get('speed', 90), self.config.get('max_speed', 140))
+            self.motor = Motor(self.config['serial_port'], self.config.get('speed', 90), self.config.get('max_speed', 140), self.config.get('motor_order'), self.config.get('motor_signs'))
         except Exception as exc:
             self.motor_error = type(exc).__name__ + ': ' + str(exc)
         self.start(self.motor_loop)
@@ -111,6 +132,7 @@ class Box:
         self.start(self.cloud_loop)
         self.start(self.peripherals_loop)
         self.start(self.display_loop)
+        self.start(self.follower.camera_loop)
 
     def start(self, function):
         threading.Thread(target=function, daemon=True).start()
@@ -126,10 +148,13 @@ class Box:
         while self.running:
             if self.motor:
                 try:
-                    if self.distance_cm is not None and self.distance_cm < 20 and self.motor.direction == 'forward':
-                        self.motor.stop()
-                    self.motor.tick()
+                    with self.lock:
+                        self.follower.tick()
+                        if self.distance_cm is not None and self.distance_cm < 20 and self.motor.direction == 'forward':
+                            self.motor.stop()
+                        self.motor.tick()
                 except Exception as exc:
+                    self.follower.stop('Wheel controller error — stopped')
                     self.motor.ready = False
                     self.motor.armed = False
                     self.motor.direction = 'stop'
@@ -239,12 +264,19 @@ class Box:
             if cfg.get('buzzer'):
                 self.buzzer = DigitalOutputDevice(18, active_high=False, initial_value=False, pin_factory=factory)
             if cfg.get('distance'):
-                self.distance = DistanceSensor(echo=24, trigger=23, max_distance=2,
+                class FreshDistanceSensor(DistanceSensor):
+                    def _read(inner):
+                        started = time.monotonic()
+                        value = super()._read()
+                        # Filter actual echoes, never gpiozero's cached average.
+                        raw = value * 200 if value is not None and value > 0 else None
+                        self.distance_raw_cm = round(raw, 1) if raw is not None else None
+                        self.distance_raw_time = started if raw is not None else 0
+                        self.distance_cm, self.distance_time = self.distance_filter.update(raw, started)
+                        return value
+                self.distance = FreshDistanceSensor(echo=24, trigger=23, max_distance=2,
                     queue_len=3, pin_factory=factory)
             while self.running:
-                if self.distance:
-                    distance = self.distance.distance * 100
-                    self.distance_cm = round(distance, 1) if distance > 0 else None
                 if self.led:
                     self.led.value = bool(not self.sensor_error and
                         self.cloud in ('API connected; waiting for calibrated weight', 'Live weight delivered to app'))
@@ -315,9 +347,18 @@ class Box:
         except Exception as exc:
             self.lcd_status = 'LCD: ' + type(exc).__name__
 
+    def discovery(self):
+        return {'protocol': 'adheronix.medibox.local', 'version': 1,
+            'deviceId': self.config.get('device_id', 'MediBox'),
+            'name': self.config.get('name', 'Adheronix MediBox'), 'pairingRequired': True,
+            'motorReady': bool(self.motor and self.motor.ready),
+            'capabilities': {'manual': True, 'follow': True}}
+
     def state(self):
         with self.lock:
             fresh = time.monotonic() - self.sensor_time < 3
+            distance_fresh = time.monotonic() - self.distance_time <= DISTANCE_STALE_SECONDS
+            raw_fresh = time.monotonic() - self.distance_raw_time <= DISTANCE_STALE_SECONDS
             return {'deviceId': self.config['device_id'], 'raw': self.raw,
                 'weightG': round(self.weight, 2) if self.weight is not None and fresh else None,
                 'sensorError': self.sensor_error if fresh else self.sensor_error or 'Sensor reading is stale',
@@ -330,20 +371,31 @@ class Box:
                 'maxSpeed': self.motor.max_speed if self.motor else self.config.get('max_speed', 140),
                 'motorAck': self.motor.last_ack if self.motor else None,
                 'direction': self.motor.direction if self.motor else 'stop',
+                'wheelMapVerified': bool(self.config.get('wheel_map_verified')),
+                'follow': self.follower.state(),
                 'lcd': self.lcd_status,
-                'distanceCm': self.distance_cm, 'events': list(self.events),
+                'distanceCm': round(self.distance_cm, 1) if distance_fresh and self.distance_cm is not None else None,
+                'distanceRawCm': self.distance_raw_cm if raw_fresh else None,
+                'events': list(self.events),
                 'medicine': self.schedule.get('medicine'), 'scheduledTime': self.schedule.get('scheduledTime')}
 
     def action(self, action, data):
-        if action == 'stop':
+        if action in ('stop', 'follow-stop'):
+            self.follower.stop()
+            self.motion_token = None
             if self.motor:
                 self.motor.stop()
             return
         if action == 'arm':
             if not self.motor or not self.motor.ready:
                 raise ValueError('Arduino is not ready')
+            if not self.config.get('wheel_map_verified'):
+                raise ValueError('Verify wheel positions and forward directions first')
+            self.follower.stop()
             self.motor.command('stop')
             self.motor.armed = True
+            self.motion_token = secrets.token_urlsafe(24)
+            return {'motionToken': self.motion_token}
         elif action == 'speed':
             speed = int(data['speed'])
             if not self.motor:
@@ -351,17 +403,40 @@ class Box:
             if not 80 <= speed <= self.motor.max_speed:
                 raise ValueError('Motor power exceeds the configured supply limit')
             self.motor.stop()
+            self.follower.stop()
+            self.motion_token = None
             self.motor.speed = speed
             self.config['speed'] = speed
             with self.lock:
                 self.save()
         elif action == 'move':
+            if self.follower.active:
+                raise ValueError('Stop following before using arrows')
             direction = data.get('direction')
+            token = str(data.get('motionToken', ''))
+            if direction != 'stop' and not (getattr(self, 'motion_token', None) and hmac.compare_digest(token, self.motion_token)):
+                raise ValueError('Enable driving again before moving')
             if direction == 'forward' and self.distance_cm is not None and self.distance_cm < 20:
                 raise ValueError('Obstacle closer than 20 cm')
             if not self.motor:
                 raise ValueError('Arduino disconnected')
             self.motor.command(direction)
+        elif action == 'follow-reference':
+            self.action('stop', {})
+            self.follower.set_distance()
+        elif action == 'follow-start':
+            self.action('stop', {})
+            if not self.motor or not self.motor.ready:
+                raise ValueError('Arduino is not ready')
+            self.follower.begin()
+            self.motor.armed = True
+            self.motion_token = secrets.token_urlsafe(24)
+            return {'motionToken': self.motion_token}
+        elif action == 'follow-heartbeat':
+            token = str(data.get('motionToken', ''))
+            if not self.motion_token or not hmac.compare_digest(token, self.motion_token):
+                raise ValueError('Start following again')
+            self.follower.heartbeat()
         elif action in ('tare', 'calibrate'):
             with self.lock:
                 if self.raw is None or self.sensor_error or time.monotonic() - self.sensor_time > 3 or len(self.samples) < 5:
@@ -391,6 +466,7 @@ class Box:
 
     def close(self):
         self.running = False
+        self.follower.stop()
         if self.motor:
             self.motor.stop()
         for device in (self.button, self.led, self.buzzer, self.distance):
@@ -417,6 +493,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def authenticated(self):
+        authorization = self.headers.get('Authorization', '')
+        if authorization:
+            scheme, _, token = authorization.partition(' ')
+            return bool(scheme.lower() == 'bearer' and token and self.server.box.session and
+                hmac.compare_digest(token, self.server.box.session))
         cookies = http.cookies.SimpleCookie()
         try:
             cookies.load(self.headers.get('Cookie', ''))
@@ -428,10 +509,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/':
             return self.send(200, (ROOT / 'phone.html').read_text(), html=True)
+        if self.path == '/api/discovery':
+            return self.send(200, self.server.box.discovery())
         if not self.authenticated():
             return self.send(401, {'error': 'Enter the pairing code'})
         if self.path == '/api/state':
             return self.send(200, self.server.box.state())
+        if self.path == '/api/follow-target':
+            return self.send(200, self.server.box.follower.target())
         self.send(404, {'error': 'Not found'})
 
     def do_POST(self):
@@ -459,16 +544,25 @@ class Handler(BaseHTTPRequestHandler):
                     box.failures[address] = (count + 1, since)
                     return self.send(401, {'error': 'Incorrect pairing code'})
                 with box.lock:
+                    box.follower.stop()
+                    box.follower.clear_reference()
                     if box.motor:
                         box.motor.stop()
+                    box.motion_token = None
                     box.session = secrets.token_urlsafe(32)
-                return self.send(200, {'ok': True}, 'medibox=' + box.session + '; HttpOnly; SameSite=Strict; Path=/')
-            if not self.authenticated():
-                return self.send(401, {'error': 'Enter the pairing code'})
-            if not self.path.startswith('/api/'):
-                return self.send(404, {'error': 'Not found'})
-            box.action(self.path.removeprefix('/api/'), data)
-            self.send(200, {'ok': True})
+                    session = box.session
+                box.failures.pop(address, None)
+                reply = {'ok': True}
+                if data.get('client') == 'mobile':
+                    reply.update(token=session, deviceId=box.config.get('device_id', 'MediBox'))
+                return self.send(200, reply, 'medibox=' + session + '; HttpOnly; SameSite=Strict; Path=/')
+            with box.lock:
+                if not self.authenticated():
+                    return self.send(401, {'error': 'Enter the pairing code'})
+                if not self.path.startswith('/api/'):
+                    return self.send(404, {'error': 'Not found'})
+                result = box.action(self.path.removeprefix('/api/'), data)
+            self.send(200, {'ok': True, **(result or {})})
         except (ValueError, KeyError, TypeError) as exc:
             self.send(400, {'error': str(exc)})
         except Exception:

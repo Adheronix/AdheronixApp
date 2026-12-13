@@ -18,8 +18,11 @@ import {
 import { useResource } from "../../hooks/use-resource";
 import { smartboxService } from "../../services/smartbox.service";
 import { boxConnection } from "../../services/character-state";
+import { LocalBoxPanel } from "../../components/local-box-panel";
+import { useSession } from "../../components/session";
 
 export default function PillBox() {
+  const { user } = useSession();
   const { data, loading, error, refresh } = useResource(
     useCallback(() => smartboxService.getDevices(), []),
   );
@@ -59,6 +62,7 @@ export default function PillBox() {
       />
       {error && <Notice error message={error} />}
       <View style={{ gap: 22 }}>
+        {user ? <LocalBoxPanel key={user.patient_id} owner={user.patient_id} /> : null}
         {loading && !data ? (
           <Loading />
         ) : !data?.length ? (
