@@ -24,7 +24,7 @@ export default function PillBox() {
   const { data, loading, error, refresh } = useResource(
     useCallback(() => smartboxService.getDevices(), []),
   );
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const focused = useIsFocused();
   useFocusEffect(
     useCallback(() => {

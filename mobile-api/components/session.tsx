@@ -45,6 +45,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
   }, [refreshUnread]);
   useEffect(() => {
+    // Session refresh awaits persisted authentication before updating state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
     return onSessionExpired(() => {
       setUser(null);

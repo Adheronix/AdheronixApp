@@ -1,10 +1,22 @@
-import { useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, AppState } from "react-native";
 import { NavigationContext } from "@react-navigation/native";
 
 export function useMotionAllowed(active = true): boolean {
   const navigation = useContext(NavigationContext);
-  const [focused, setFocused] = useState(() => navigation?.isFocused() ?? true);
+  const focused = useSyncExternalStore(
+    useCallback((onChange: () => void) => {
+      if (!navigation) return () => {};
+      const focus = navigation.addListener("focus", onChange);
+      const blur = navigation.addListener("blur", onChange);
+      return () => {
+        focus();
+        blur();
+      };
+    }, [navigation]),
+    useCallback(() => navigation?.isFocused() ?? true, [navigation]),
+    () => true,
+  );
   const [reduced, setReduced] = useState(true);
   const [foreground, setForeground] = useState(
     AppState.currentState !== "background" &&
@@ -30,15 +42,5 @@ export function useMotionAllowed(active = true): boolean {
       app.remove();
     };
   }, []);
-  useEffect(() => {
-    if (!navigation) return;
-    setFocused(navigation.isFocused());
-    const focus = navigation.addListener("focus", () => setFocused(true));
-    const blur = navigation.addListener("blur", () => setFocused(false));
-    return () => {
-      focus();
-      blur();
-    };
-  }, [navigation]);
   return active && focused && foreground && !reduced;
 }

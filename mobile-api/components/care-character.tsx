@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { useCareProgress } from "./care-progress";
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useState } from "react";
 import { Animated, Easing, View, ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import type { CareMood } from "../services/character-state";
@@ -218,11 +218,11 @@ export const CareCharacter = memo(function CareCharacter({
         ? encouraging
         : artwork;
   const motion = useMotionAllowed(active);
-  const blink = useRef(new Animated.Value(1)).current;
-  const emotion = useRef(new Animated.Value(0)).current;
-  const float = useRef(new Animated.Value(0)).current;
-  const glow = useRef(new Animated.Value(0.35)).current;
-  const phase = useRef(Math.random()).current;
+  const [blink] = useState(() => new Animated.Value(1));
+  const [emotion] = useState(() => new Animated.Value(0));
+  const [float] = useState(() => new Animated.Value(0));
+  const [glow] = useState(() => new Animated.Value(0.35));
+  const [phase] = useState(() => Math.random());
   useEffect(() => {
     blink.setValue(1);
     emotion.setValue(0);

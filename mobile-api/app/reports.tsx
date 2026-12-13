@@ -45,7 +45,7 @@ const load = async () => {
 };
 export default function Reports() {
   const { user } = useSession();
-  const { data, loading, error, refresh } = useResource(useCallback(load, []));
+  const { data, loading, error, refresh } = useResource(useCallback(() => load(), []));
   const [shareError, setShareError] = useState("");
   const [review, setReview] = useState(false);
   const [sharing, setSharing] = useState(false);

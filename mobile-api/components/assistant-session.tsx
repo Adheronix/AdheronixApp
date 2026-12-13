@@ -50,6 +50,8 @@ export function AssistantSessionProvider({
   useLayoutEffect(() => {
     request.current?.abort();
     request.current = null;
+    // Reset the previous account's private conversation before the next paint.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setState(emptyChat(owner));
     return () => {
       request.current?.abort();

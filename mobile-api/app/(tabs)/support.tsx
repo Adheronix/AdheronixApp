@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Switch, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -20,16 +20,19 @@ import { errorMessage } from "../../services/api";
 export default function Settings() {
   const { user, refresh, logout } = useSession();
   const wide = useWindowDimensions().width >= 1180;
-  const [name, setName] = useState(""),
-    [age, setAge] = useState(""),
-    [conditions, setConditions] = useState(""),
-    [allergies, setAllergies] = useState(""),
-    [contact, setContact] = useState(""),
-    [phone, setPhone] = useState(""),
+  const [previousUser, setPreviousUser] = useState(user);
+  const [name, setName] = useState(user?.full_names ?? ""),
+    [age, setAge] = useState(user?.age ? String(user.age) : ""),
+    [conditions, setConditions] = useState(user?.conditions ?? ""),
+    [allergies, setAllergies] = useState(user?.allergies ?? ""),
+    [contact, setContact] = useState(user?.emergency_contact_name ?? ""),
+    [phone, setPhone] = useState(user?.emergency_contact_phone ?? ""),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [error, setError] = useState("");
-  useEffect(() => {
+  // Refresh the editable draft only when its source profile changes.
+  if (user !== previousUser) {
+    setPreviousUser(user);
     if (user) {
       setName(user.full_names ?? "");
       setAge(user.age ? String(user.age) : "");
@@ -38,7 +41,7 @@ export default function Settings() {
       setContact(user.emergency_contact_name ?? "");
       setPhone(user.emergency_contact_phone ?? "");
     }
-  }, [user]);
+  }
   async function save() {
     setBusy(true);
     setError("");

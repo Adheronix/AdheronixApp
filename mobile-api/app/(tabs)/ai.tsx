@@ -6,6 +6,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   Switch,
   TextInput,
   View,
@@ -50,7 +51,7 @@ export default function Assistant() {
   const { text, setText, messages, busy, error, context, setContext, send } =
     useAssistantSession();
   const [settings, setSettings] = useState(false);
-  const list = useRef<ScrollView>(null);
+  const list = useRef<ScrollViewInstance>(null);
   const follow = useRef(true);
   const insets = useSafeAreaInsets();
   function sendPrompt(prompt?: string) {
