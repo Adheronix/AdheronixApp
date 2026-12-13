@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -33,7 +34,9 @@ export function CareProgressProvider({
   const { user } = useSession();
   const owner = user?.patient_id ?? null;
   const current = useRef(owner);
-  current.current = owner;
+  useLayoutEffect(() => {
+    current.current = owner;
+  }, [owner]);
   const [snapshot, setSnapshot] = useState<{
     owner: string | null;
     doses: Dose[];

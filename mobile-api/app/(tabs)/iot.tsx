@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
 import { View } from "react-native";
-import { useFocusEffect } from "expo-router";
-import { useIsFocused } from "@react-navigation/native";
+import { useFocusEffect, useIsFocused } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Button,
@@ -24,7 +23,7 @@ export default function PillBox() {
   const { data, loading, error, refresh } = useResource(
     useCallback(() => smartboxService.getDevices(), []),
   );
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const focused = useIsFocused();
   useFocusEffect(
     useCallback(() => {

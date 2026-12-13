@@ -1,5 +1,5 @@
 import { router, usePathname } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Animated, Pressable, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -52,7 +52,7 @@ function BottomNavigation({ active }: { active: string }) {
     0,
     navigation.findIndex((item) => item.path === active),
   );
-  const selection = useRef(new Animated.Value(index)).current;
+  const [selection] = useState(() => new Animated.Value(index));
   const motion = useMotionAllowed();
   const itemWidth = (width - 16) / navigation.length;
   useEffect(() => {

@@ -1,10 +1,40 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, AppState } from "react-native";
-import { NavigationContext } from "@react-navigation/native";
+import { NavigationContext } from "expo-router/react-navigation";
+
+function createFocusStore(navigation: React.ContextType<typeof NavigationContext>) {
+  let focused = true;
+  return {
+    getSnapshot: () => focused,
+    subscribe(onChange: () => void) {
+      if (!navigation) return () => {};
+      const update = () => {
+        const next = navigation.isFocused();
+        if (next !== focused) {
+          focused = next;
+          onChange();
+        }
+      };
+      const focus = navigation.addListener("focus", update);
+      const blur = navigation.addListener("blur", update);
+      // Read the external navigator during subscription, never during render.
+      update();
+      return () => {
+        focus();
+        blur();
+      };
+    },
+  };
+}
 
 export function useMotionAllowed(active = true): boolean {
   const navigation = useContext(NavigationContext);
-  const [focused, setFocused] = useState(() => navigation?.isFocused() ?? true);
+  const focusStore = useMemo(() => createFocusStore(navigation), [navigation]);
+  const focused = useSyncExternalStore(
+    focusStore.subscribe,
+    focusStore.getSnapshot,
+    () => true,
+  );
   const [reduced, setReduced] = useState(true);
   const [foreground, setForeground] = useState(
     AppState.currentState !== "background" &&
@@ -30,15 +60,5 @@ export function useMotionAllowed(active = true): boolean {
       app.remove();
     };
   }, []);
-  useEffect(() => {
-    if (!navigation) return;
-    setFocused(navigation.isFocused());
-    const focus = navigation.addListener("focus", () => setFocused(true));
-    const blur = navigation.addListener("blur", () => setFocused(false));
-    return () => {
-      focus();
-      blur();
-    };
-  }, [navigation]);
   return active && focused && foreground && !reduced;
 }

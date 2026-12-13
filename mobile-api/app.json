@@ -7,7 +7,6 @@
     "icon": "./assets/images/meda.png",
     "scheme": "meda",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true
     },
@@ -18,7 +17,6 @@
         "backgroundImage": "./assets/images/meda.png",
         "monochromeImage": "./assets/images/meda.png"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "softwareKeyboardLayoutMode": "pan",
       "package": "com.adheronix.app",
